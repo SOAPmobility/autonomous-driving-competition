@@ -17,12 +17,15 @@ class LaneParams:
     line_width: float = 0.05        # 선 폭(m)
     tophat_width: float = 0.21      # 이 폭보다 넓은 밝은 덩어리(반사·회색 바닥)는 지움(m)
     min_contrast: int = 35          # 선으로 볼 최소 밝기 차이(0~255)
+    max_contrast: int = 55          # 밝기 기준을 자동으로 올릴 때의 상한
     n_windows: int = 10             # 슬라이딩 윈도 개수
     window_margin: float = 0.15     # 윈도 좌우 탐색 폭(m)
     min_pix: int = 25               # 윈도 안에 이만큼 흰 픽셀이 있어야 선으로 인정
     base_search: float = 0.30       # 시작 위치를 찾을 때 기대 위치에서 좌우로 볼 범위(m)
     base_min: int = 10              # 시작 위치 봉우리로 인정할 최소 픽셀 수
     min_span: float = 0.35          # 선으로 인정할 최소 길이(앞뒤 방향, m)
+    min_radius: float = 1.0         # 이보다 급하게 휜 중심선은 버림(m)
+    max_lost: int = 8               # 이 프레임 수만큼은 직전 곡선 근처에서만 다시 찾음
     width_tol: float = 0.25         # 두 선 간격이 line_spacing ± 이 값을 벗어나면 한쪽만 믿음(m)
     region_half: float = 0.425      # 영역 방식: 차로 절반 폭(m)
 
@@ -66,12 +69,27 @@ def _fit(ys, xs, w=None):
     return p
 
 
+def offset_poly(poly, dist, y_lo, y_hi):
+    """선에서 직각 방향으로 dist(m, + = 오른쪽) 떨어진 곡선.
+
+    옆(x)으로만 밀면 곡선에서 차로 폭이 실제보다 좁게 계산돼 바깥 선 쪽으로 붙게 된다.
+    """
+    ys = np.linspace(y_lo - 0.6, y_hi + 0.6, 40)
+    slope = 2 * poly[0] * ys + poly[1]
+    n = np.sqrt(1.0 + slope ** 2)
+    x2, y2 = np.polyval(poly, ys) + dist / n, ys - dist * slope / n
+    keep = (y2 >= y_lo - 0.1) & (y2 <= y_hi + 0.1)
+    if np.count_nonzero(keep) < 3:
+        return np.asarray(poly, float) + np.array([0, 0, dist])
+    return np.polyfit(y2[keep], x2[keep], 2)
+
+
 class LaneDetector:
     def __init__(self, birdeye, params=None):
         self.be = birdeye
         self.p = params or LaneParams()
-        self.prev_left = None    # 이전 프레임의 선 위치(m) - 추적용
-        self.prev_right = None
+        self.prev_poly = None    # 이전 프레임의 중심 곡선. 있으면 새로 찾지 않고 이 곡선을 따라감
+        self.lost = 0            # 연속으로 못 따라간 프레임 수
         self.debug = None        # 마지막 BEV 디버그 영상
         self.crosswalk = False   # 마지막 프레임에서 횡단보도를 봤는지
 
@@ -87,7 +105,8 @@ class LaneDetector:
         vals = tophat[valid > 0]
         th = self.p.min_contrast
         if vals.size:
-            th = max(th, int(np.percentile(vals, 98) * 0.5))
+            # 상한이 없으면 횡단보도처럼 아주 밝은 것이 보일 때 옆의 흐린 실선이 지워짐
+            th = int(np.clip(np.percentile(vals, 98) * 0.5, th, max(th, self.p.max_contrast)))
         binary = ((tophat >= th) & (valid > 0)).astype(np.uint8) * 255
         binary = cv2.morphologyEx(binary, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
         return bev, binary
@@ -105,33 +124,50 @@ class LaneDetector:
         return lo + int(np.argmax(seg))
 
     def _track(self, binary, u_start):
+        """시작점에서 선이 뻗은 방향을 따라 창을 옮겨 가며 픽셀을 모음.
+
+        창을 똑바로 위로만 옮기면 급한 곡선에서 선이 창 옆으로 빠져나가므로 진행 방향을 함께 갱신한다.
+        """
         be, p = self.be, self.p
         h, w = binary.shape
-        win_h = h // p.n_windows
-        margin = int(round(p.window_margin / be.res))
+        step = h / p.n_windows
+        margin = p.window_margin / be.res
         nz_v, nz_u = binary.nonzero()
-        u = u_start
-        keep = []
+        ang = 0.0                                              # 0 = 앞, + = 오른쪽
+        u, v = float(u_start), float(h)
+        used = np.zeros(len(nz_u), bool)
         misses = 0
-        for i in range(p.n_windows):
-            v_hi = h - i * win_h
-            v_lo = v_hi - win_h
-            sel = ((nz_v >= v_lo) & (nz_v < v_hi) & (nz_u >= u - margin) & (nz_u < u + margin)).nonzero()[0]
-            if len(sel) >= p.min_pix:
-                keep.append(sel)
-                u = int(np.mean(nz_u[sel]))
+        for i in range(2 * p.n_windows):
+            su, sv = np.sin(ang), -np.cos(ang)                 # 진행 방향 단위벡터(픽셀)
+            du, dv = nz_u - u, nz_v - v
+            along, side = du * su + dv * sv, -du * sv + dv * su
+            sel = (along >= 0) & (along < step) & (np.abs(side) < margin)
+            if np.count_nonzero(sel) >= p.min_pix:
+                used |= sel
+                off = float(np.mean(side[sel]))
+                k = 0.0
+                if np.ptp(along[sel]) > 0.5 * step:            # 창 안에서 선이 기운 정도
+                    k = float(np.polyfit(along[sel], side[sel], 1)[0])
+                mid = float(np.mean(along[sel]))
+                adv, lat = step, off + k * (step - mid)
+                turn = float(np.clip(np.arctan(k), -0.35, 0.35))
                 misses = 0
             else:
+                adv, lat, turn = step, 0.0, 0.0
                 misses += 1
                 if misses > 3:      # 점선 빈칸(약 50cm)은 건너뛰되, 오래 끊기면 중단
                     break
-        if not keep:
+            u, v = u + adv * su - lat * sv, v + adv * sv + lat * su
+            ang = float(np.clip(ang + turn, -1.3, 1.3))
+            if not (0 <= u < w and v > 0):
+                break
+        n = int(np.count_nonzero(used))
+        if n == 0:
             return None, 0
-        idx = np.concatenate(keep)
-        xs, ys = be.bev_to_ground(nz_u[idx], nz_v[idx])
+        xs, ys = be.bev_to_ground(nz_u[used], nz_v[used])
         if ys.max() - ys.min() < p.min_span:
-            return None, len(idx)
-        return _fit(ys, xs), len(idx)
+            return None, n
+        return _fit(ys, xs), n
 
     def _peaks(self, hist):
         """히스토그램의 봉우리 위치(픽셀) - 서로 15cm 이상 떨어진 것만."""
@@ -146,6 +182,109 @@ class LaneDetector:
             if len(peaks) >= 12:
                 break
         return sorted(peaks)
+
+    def _is_crosswalk(self, binary):
+        """세로로 긴 줄무늬가 일정한 간격(약 25cm)으로 4개 이상 이어질 때만 횡단보도로 봄.
+
+        트랙 밖 풀·나무 무늬나 휘어진 차선은 짧거나 간격이 들쭉날쭉해서 걸러진다.
+        """
+        res = self.be.res
+        hist = np.sum(binary > 0, axis=0)
+        col = np.convolve(hist, np.ones(5) / 5, mode='same') >= 0.40 / res       # 세로 길이 40cm 이상인 열
+        edges = np.flatnonzero(np.diff(np.concatenate(([0], col.astype(np.int8), [0]))))
+        mids = [(a + b) / 2 * res for a, b in zip(edges[::2], edges[1::2]) if (b - a) * res <= 0.18]
+        run = 1
+        for gap in np.diff(mids):
+            run = run + 1 if 0.18 <= gap <= 0.34 else 1
+            if run >= 4:
+                return True
+        return False
+
+    def _thin_only(self, binary):
+        """차선(5cm)보다 두꺼운 흰 덩어리(횡단보도 띠, 정지선, 길 밖 무늬)를 지움."""
+        k = max(3, int(round(1.6 * self.p.line_width / self.be.res)))
+        disk = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
+        thick = cv2.morphologyEx(binary, cv2.MORPH_OPEN, disk)
+        return cv2.subtract(binary, cv2.dilate(thick, np.ones((5, 5), np.uint8)))
+
+    def _follow(self, binary, margin):
+        """직전 중심선 근처에서 맞춘 뒤, 그 결과를 기준으로 한 번 더 맞춤(먼 쪽이 따라오게)."""
+        est = self._follow_once(binary, self.prev_poly, margin)
+        if est is None:
+            return None
+        y = self.be.y_min + 0.2
+        if abs(est.center_x(y) - np.polyval(self.prev_poly, y)) > margin + 0.02:
+            return None
+        return self._follow_once(binary, est.center_poly, margin) or est
+
+    def _follow_once(self, binary, prev, margin):
+        """기준 중심선에서 차로 폭으로 정해진 위치의 흰 점만 모아 중심선을 갱신.
+
+        매번 새로 찾지 않으므로 점선 빈칸, 횡단보도, 옆 차로 선에 흔들리지 않는다. 못 찾으면 None.
+        margin: 직전 위치에서 벗어나도 되는 거리(m).
+        """
+        be, p = self.be, self.p
+        v, u = binary.nonzero()
+        if len(v) < p.min_pix:
+            return None
+        if len(v) > 4000:
+            pick = np.linspace(0, len(v) - 1, 4000).astype(int)
+            v, u = v[pick], u[pick]
+        xs, ys = be.bev_to_ground(u, v)
+        cy = np.arange(be.y_min - 1.0, be.y_max + 1.0, 0.05)
+        cx = np.polyval(prev, cy)
+        n = np.sqrt(1.0 + (2 * prev[0] * cy + prev[1]) ** 2)
+        nx, ny = 1.0 / n, -(2 * prev[0] * cy + prev[1]) / n              # 중심선의 오른쪽 수직 방향
+        i = np.argmin((xs[:, None] - cx) ** 2 + (ys[:, None] - cy) ** 2, axis=1)
+        side = (xs - cx[i]) * nx[i] + (ys - cy[i]) * ny[i]
+        half = p.line_spacing / 2
+        px, py, seen = [], [], []
+        # 우리 차로의 두 선과, 한 차로 더 바깥의 선(±3배). 점선이 안 보여도 반대편 실선으로 위치를 고정
+        for s in (-half, half, -3 * half, 3 * half):
+            sel = np.abs(side - s) < margin
+            if np.count_nonzero(sel) < p.min_pix:
+                continue
+            hist, edges = np.histogram(side[sel], bins=max(3, int(2 * margin / 0.03)), range=(s - margin, s + margin))
+            peak = (edges[np.argmax(hist)] + edges[np.argmax(hist) + 1]) / 2
+            sel &= np.abs(side - peak) < 0.08                            # 가장 많이 모인 선 하나만
+            if np.count_nonzero(sel) < p.min_pix or np.ptp(ys[sel]) + np.ptp(xs[sel]) < p.min_span:
+                continue
+            px.append(xs[sel] - s * nx[i[sel]])                          # 선을 중심으로 옮김
+            py.append(ys[sel] - s * ny[i[sel]])
+            seen.append(s)
+        if not seen:
+            return None
+
+        def fit(x, y):
+            # 짧은 구간만 보일 때 곡선이 멋대로 휘지 않도록 직전 곡선을 약하게(약 5%) 섞음
+            gy = np.linspace(be.y_min, be.y_max, 20)
+            w = np.concatenate((np.ones(len(x)), np.full(20, np.sqrt(0.05 * len(x) / 20))))
+            return np.polyfit(np.concatenate((y, gy)), np.concatenate((x, np.polyval(prev, gy))), 2, w=w)
+
+        # 점이 많은 선(보통 실선)이 기준. 나머지는 그 곡선과 맞을 때만 함께 씀(길 밖 무늬 거르기)
+        order = sorted(range(len(seen)), key=lambda k: -len(px[k]))
+        use = [order[0]]
+        poly = fit(px[order[0]], py[order[0]])
+        for k in order[1:]:
+            slope = 2 * poly[0] * py[k] + poly[1]
+            gap = np.abs(px[k] - np.polyval(poly, py[k])) / np.sqrt(1 + slope ** 2)
+            if np.median(gap) < 0.08:
+                use.append(k)
+                poly = fit(np.concatenate([px[j] for j in use]), np.concatenate([py[j] for j in use]))
+        seen = [seen[k] for k in use]
+        yy = np.linspace(be.y_min, be.y_min + 1.0, 5)
+        curv = np.abs(2 * poly[0]) / (1 + (2 * poly[0] * yy + poly[1]) ** 2) ** 1.5
+        if np.median(curv) > 1 / p.min_radius:             # 트랙에 없는 급한 곡선 = 잘못 잡은 것
+            return None
+        est = LaneEstimate(ok=True, confidence=1.0 if len(seen) >= 2 else 0.6, center_poly=poly,
+                           y_lo=be.y_min, y_hi=be.y_max, source='lines')
+        for s in seen:
+            line = offset_poly(poly, s, be.y_min, be.y_max)
+            if s == -half:
+                est.left_poly = line
+            elif s == half:
+                est.right_poly = line
+        return est
 
     def _fallback_bases(self, peaks):
         """기대 위치에서 못 찾았을 때: 간격이 차로 폭과 맞는 봉우리 한 쌍을 고름."""
@@ -170,23 +309,28 @@ class LaneDetector:
     def detect_from_lines(self, bgr):
         p = self.p
         bev, binary = self.white_mask(bgr)
-        h = binary.shape[0]
-        hist = np.sum(binary[h * 2 // 3:, :] > 0, axis=0)
-        half = p.line_spacing / 2
-
-        # 횡단보도: 10cm 띠가 촘촘히 여러 개 → 차선으로 착각하지 않도록 '판단 보류'
-        peaks_low = self._peaks(np.sum(binary[h // 2:, :] > 0, axis=0))
-        if len(peaks_low) >= 5:
-            xs = np.diff(peaks_low) * self.be.res
-            if np.sum(xs < 0.45) >= 3:
-                est = LaneEstimate(source='crosswalk', y_lo=self.be.y_min, y_hi=self.be.y_max)
-                self.crosswalk = True
+        # 횡단보도: 10cm 띠가 촘촘히 여러 개 → 새 선을 찾지 않고 직전 위치의 선만 좁게 따라감
+        self.crosswalk = self._is_crosswalk(binary)
+        if self.prev_poly is not None:
+            est = self._follow(self._thin_only(binary), 0.07 if self.crosswalk else p.window_margin)
+            self.lost = 0 if est is not None else self.lost + 1
+            if est is not None:
+                self.prev_poly = est.center_poly
+            elif self.lost > p.max_lost:
+                self.prev_poly = None                  # 오래 놓쳤으면 처음부터 다시 찾음
+            if est is not None or self.prev_poly is not None:
+                est = est or LaneEstimate(source='lost', y_lo=self.be.y_min, y_hi=self.be.y_max)
                 self.debug = self._draw(bev, binary, est)
                 return est
-        self.crosswalk = False
+        if self.crosswalk:
+            est = LaneEstimate(source='crosswalk', y_lo=self.be.y_min, y_hi=self.be.y_max)
+            self.debug = self._draw(bev, binary, est)
+            return est
 
-        exp_l = self.prev_left if self.prev_left is not None else -half
-        exp_r = self.prev_right if self.prev_right is not None else half
+        # 처음 찾기: 차 앞 가까운 곳의 봉우리에서 시작
+        hist = np.sum(binary[binary.shape[0] * 2 // 3:, :] > 0, axis=0)
+        half = p.line_spacing / 2
+        exp_l, exp_r = -half, half
         ul, ur = self._base(hist, exp_l), self._base(hist, exp_r)
         res, x0 = self.be.res, self.be.x_min
         if ul is not None and ur is None:          # 한쪽만 찾았으면 차로 폭만큼 떨어진 곳에서 짝을 찾음
@@ -203,6 +347,7 @@ class LaneDetector:
                 ur = None
             else:
                 ul = None
+        y0 = self.be.y_min + 0.05
         lp, nl = self._track(binary, ul) if ul is not None else (None, 0)
         rp, nr = self._track(binary, ur) if ur is not None else (None, 0)
         if lp is None and rp is None:              # 둘 다 실패 → 봉우리 짝으로 한 번 더
@@ -212,7 +357,6 @@ class LaneDetector:
                 lp, nl = self._track(binary, fl) if fl is not None else (None, 0)
                 rp, nr = self._track(binary, fr) if fr is not None else (None, 0)
 
-        y0 = self.be.y_min + 0.05
         if lp is not None and rp is not None:
             width = np.polyval(rp, y0) - np.polyval(lp, y0)
             if abs(width - p.line_spacing) > p.width_tol:
@@ -223,22 +367,18 @@ class LaneDetector:
 
         est = LaneEstimate(source='lines', y_lo=self.be.y_min, y_hi=self.be.y_max)
         if lp is not None and rp is not None:
-            est.center_poly = (lp + rp) / 2
+            est.center_poly = (offset_poly(lp, half, est.y_lo, est.y_hi) + offset_poly(rp, -half, est.y_lo, est.y_hi)) / 2
             est.confidence = 1.0
         elif rp is not None:
-            est.center_poly = rp - np.array([0, 0, half])
+            est.center_poly = offset_poly(rp, -half, est.y_lo, est.y_hi)
             est.confidence = 0.6
         elif lp is not None:
-            est.center_poly = lp + np.array([0, 0, half])
+            est.center_poly = offset_poly(lp, half, est.y_lo, est.y_hi)
             est.confidence = 0.6
         est.ok = est.confidence > 0
         est.left_poly, est.right_poly = lp, rp
 
-        # 다음 프레임 추적용 위치 저장(못 찾으면 기본값으로 돌아감)
-        self.prev_left = float(np.polyval(lp, y0)) if lp is not None else (
-            float(np.polyval(rp, y0)) - p.line_spacing if rp is not None else None)
-        self.prev_right = float(np.polyval(rp, y0)) if rp is not None else (
-            float(np.polyval(lp, y0)) + p.line_spacing if lp is not None else None)
+        self.prev_poly = est.center_poly if est.ok else None
 
         self.debug = self._draw(bev, binary, est)
         return est

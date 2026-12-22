@@ -20,9 +20,9 @@ traffic_light_node:
 
 lane_planner_node:
   ros__parameters:
-    trigger_dist: 2.2
+    trigger_dist: 3.3            # 라이다가 이만큼은 봐야 함. 짧으면 차로를 옮길 거리가 모자람
     half_width: 0.38
-    offset_rate: 0.7
+    max_side_step: 0.4
 
 mission_manager_node:
   ros__parameters:

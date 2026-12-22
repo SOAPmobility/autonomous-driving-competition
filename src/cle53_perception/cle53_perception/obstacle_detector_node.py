@@ -20,7 +20,7 @@ class ObstacleDetectorNode(Node):
     def on_scan(self, msg):
         pts = scan_to_points(msg.ranges, msg.angle_min, msg.angle_increment, self.p, max(0.05, msg.range_min))
         out = ObstacleArray(header=msg.header)
-        out.obstacles = [Obstacle(x_min=c.x_min, x_max=c.x_max, y_min=c.y_min, y_max=c.y_max, points=c.points)
+        out.obstacles = [Obstacle(x_min=c.x_min, x_max=c.x_max, y_min=c.y_min, y_max=c.y_max, points=c.points, xs=c.xs, ys=c.ys)
                          for c in cluster(pts, self.p)]
         self.pub.publish(out)
 

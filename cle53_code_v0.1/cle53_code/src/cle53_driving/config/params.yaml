@@ -17,12 +17,15 @@
       line_width: 0.05
       tophat_width: 0.21
       min_contrast: 35        # 조명이 어두우면 낮추고, 바닥 얼룩을 선으로 잡으면 높임
+      max_contrast: 55        # 자동으로 올라가는 기준의 상한. 바닥 무늬가 많이 잡히면 높임
       n_windows: 10
       window_margin: 0.15
       min_pix: 25
       base_search: 0.30
       base_min: 10
       min_span: 0.35
+      min_radius: 1.0         # 이보다 급하게 휜 중심선은 잘못 잡은 것으로 봄
+      max_lost: 8             # 놓친 뒤 이 프레임 수까지는 직전 위치 근처만 찾음
       width_tol: 0.25
       region_half: 0.425
 
@@ -30,10 +33,11 @@
       wheelbase: 0.80             # 앞바퀴 축 ~ 뒷바퀴 축 (실측)
       bumper_to_rear_axle: 1.00   # 앞범퍼 ~ 뒷바퀴 축 (실측)
       min_turn_radius: 1.40       # 조향 끝까지 꺾고 돈 원의 반경, 뒷바퀴 축 가운데 기준 (실측)
-      lookahead: 1.2              # 크게 하면 부드럽지만 곡선 안쪽을 깎고, 작게 하면 정확하지만 흔들림
+      lookahead: 0.4              # 크게 하면 부드럽지만 곡선 안쪽을 깎고, 작게 하면 정확하지만 흔들림.
+                                  # 시뮬레이션: 1.2 는 S자에서 점선 침범, 0.4 는 양쪽 여유 7cm. 실차가 흔들리면 0.1씩 올리기
       lookahead_per_pwm: 0.0
-      lane_bias: -0.03            # 2차선 반시계: 점선(왼쪽) 쪽으로 3cm
-      steer_gain: 1.0
+      lane_bias: 0.02             # 음수 = 점선(왼쪽) 쪽, 양수 = 바깥 실선 쪽. 시뮬레이션에서 고른 값
+      steer_gain: 1.15            # 시뮬레이션: 1.0 보다 곡선 바깥쪽과 점선 쪽 여유가 모두 늘어남
       steer_lpf: 0.5
       steer_rate: 25.0
       base_pwm: 90                # 처음엔 낮게. 2바퀴 무침범이 되면 10씩 올리기

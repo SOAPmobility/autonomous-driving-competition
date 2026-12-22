@@ -8,6 +8,7 @@ import rclpy
 from rclpy.node import Node
 from std_msgs.msg import Bool, Float32, Float32MultiArray, Int32MultiArray
 from cle53_driving.rosutil import declare_all
+from cle53_driving.core.lane import offset_poly
 from cle53_interfaces.msg import ObstacleArray
 
 from .core.lane_planner import LanePlanner, PlannerParams
@@ -24,7 +25,6 @@ class LanePlannerNode(Node):
         self.obs, self.obs_t = [], 0.0
         self.us = [-1] * 6
         self.enabled = False
-        self.last = time.monotonic()
         self.pub = self.create_publisher(Float32MultiArray, 'lane/target', 10)
         self.pub_scale = self.create_publisher(Float32, 'plan/speed_scale', 10)
         self.create_subscription(Float32MultiArray, 'lane/center', self.on_lane, 10)
@@ -49,14 +49,14 @@ class LanePlannerNode(Node):
         if len(d) < 7:
             return
         now = time.monotonic()
-        dt, self.last = min(0.2, now - self.last), now
         obs = self.obs if now - self.obs_t < self.obs_timeout else []
         left, right = (self.us[i] / 100.0 if self.us[i] > 0 else None for i in (2, 3))
         before = self.planner.target
-        shift, scale = self.planner.update(tuple(d[4:7]) if d[0] > 0 else None, obs, dt, left, right)
+        shift, scale = self.planner.update(tuple(d[4:7]) if d[0] > 0 else None, obs, left, right)
         if self.planner.target != before:
             self.get_logger().info(f'차로 변경 {before} -> {self.planner.target}  막힘 {self.planner.blocked}')
-        d[6] += shift
+        if shift:
+            d[4:7] = [float(v) for v in offset_poly(d[4:7], shift, d[2], d[3])]      # 곡선에 수직으로 밀기
         self.pub.publish(Float32MultiArray(data=d))
         self.pub_scale.publish(Float32(data=float(scale)))
 

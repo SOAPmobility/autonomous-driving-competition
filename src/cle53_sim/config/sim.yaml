@@ -1,0 +1,13 @@
+# 시뮬레이터 차를 실제 크기로 환산한 값. 실차 값(calibration)은 건드리지 않음.
+/**:
+  ros__parameters:
+    control:
+      wheelbase: 0.867             # 2.86 / 3.3
+      bumper_to_rear_axle: 1.118   # (2.24 + 1.45) / 3.3
+      min_turn_radius: 1.15        # 2.86 / tan(0.6458) / 3.3
+      base_pwm: 190                # 직선 약 0.6 m/s. 2바퀴 약 83m 를 4분 안에 돌려면 평균 0.35 m/s 이상 필요(140~170 은 시간 초과)
+obstacle_detector_node:
+  ros__parameters:
+    mount_x: 0.0
+    mount_y: 0.03
+    mount_yaw_deg: 0.0

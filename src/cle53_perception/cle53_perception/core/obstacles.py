@@ -2,9 +2,11 @@
 
 좌표: x = 오른쪽(+), y = 앞범퍼에서 앞쪽(+), m (v0.1 의 바닥 좌표와 같음)
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import math
 import numpy as np
+
+MAX_PTS = 20
 
 
 @dataclass
@@ -25,6 +27,8 @@ class Cluster:
     y_min: float
     y_max: float
     points: int
+    xs: list = field(default_factory=list)      # 표면 점(최대 MAX_PTS 개)
+    ys: list = field(default_factory=list)
 
 
 def scan_to_points(ranges, angle_min, angle_inc, p, range_min=0.05):
@@ -45,6 +49,8 @@ def cluster(points, p):
     out = []
     for g in np.split(points, cut):
         if len(g) >= p.min_points:
+            few = g[np.unique(np.linspace(0, len(g) - 1, MAX_PTS).astype(int))]
             out.append(Cluster(float(g[:, 0].min()), float(g[:, 0].max()),
-                               float(g[:, 1].min()), float(g[:, 1].max()), len(g)))
+                               float(g[:, 1].min()), float(g[:, 1].max()), len(g),
+                               few[:, 0].tolist(), few[:, 1].tolist()))
     return out

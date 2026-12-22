@@ -50,7 +50,8 @@ class MissionManagerNode(Node):
         return v if time.monotonic() - t < self.timeout else default
 
     def on_obs(self, msg):
-        ys = [o.y_min for o in msg.obstacles if o.x_max > -self.half and o.x_min < self.half and o.y_min > 0]
+        # 물체를 감싼 네모가 아니라 실제 점으로 판단. 비스듬한 차 옆을 지날 때 네모로 보면 앞이 막힌 것으로 착각함
+        ys = [y for o in msg.obstacles for x, y in zip(o.xs, o.ys) if abs(x) < self.half and y > 0]
         self.put('front', min(ys) if ys else None)
 
     def on_enable(self, msg):
