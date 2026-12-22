@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>cle53_planning</name>
+  <version>0.1.0</version>
+  <description>장애물을 보고 차로를 고르는 주행 계획</description>
+  <maintainer email="team@example.com">CLE53 team</maintainer>
+  <license>Apache-2.0</license>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>cle53_interfaces</exec_depend>
+  <exec_depend>cle53_driving</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <test_depend>python3-pytest</test_depend>
+  <export><build_type>ament_python</build_type></export>
+</package>

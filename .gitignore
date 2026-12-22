@@ -1,0 +1,11 @@
+build/
+install/
+log/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.pt
+*.onnx
+cle53_data/
+runs/
+rl/parking/*.zip

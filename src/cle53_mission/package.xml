@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>cle53_mission</name>
+  <version>0.1.0</version>
+  <description>경기 모드별 상태기계와 최종 명령 선택</description>
+  <maintainer email="team@example.com">CLE53 team</maintainer>
+  <license>Apache-2.0</license>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>cle53_interfaces</exec_depend>
+  <exec_depend>cle53_driving</exec_depend>
+  <test_depend>python3-pytest</test_depend>
+  <export><build_type>ament_python</build_type></export>
+</package>

@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>cle53_bringup</name>
+  <version>0.1.0</version>
+  <description>경기별 실행 파일과 통합 설정</description>
+  <maintainer email="team@example.com">CLE53 team</maintainer>
+  <license>Apache-2.0</license>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>cle53_driving</exec_depend>
+  <exec_depend>cle53_perception</exec_depend>
+  <exec_depend>cle53_planning</exec_depend>
+  <exec_depend>cle53_parking</exec_depend>
+  <exec_depend>cle53_mission</exec_depend>
+  <export><build_type>ament_python</build_type></export>
+</package>
