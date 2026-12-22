@@ -3,6 +3,7 @@ import pytest
 from cle53_parking.core.evaluate import trial
 from cle53_parking.core.gap import GapDetector
 from cle53_parking.core.geometry import CarGeometry, min_gap_length, s_curve
+from cle53_parking.core.odometry import DeadReckoning, relative_pose
 from cle53_parking.core.parking_fsm import ParkingFSM
 from cle53_parking.core.simulator import ParkingSim, SimConfig, run_fsm
 
@@ -44,7 +45,7 @@ def test_full_mission_without_errors(slot, side_gap):
 
 
 def test_small_errors_mostly_succeed():
-    ok = sum(trial((i, 1.2, 'all_small')) == 'ok' for i in range(20))
+    ok = sum(trial((i, 1.2, 'all_small', False)) == 'ok' for i in range(20))
     assert ok >= 14
 
 
@@ -53,3 +54,11 @@ def test_no_gap_fails_safely():
     for _ in range(3000):
         steer, pwm = fsm.step([None] * 6, 0.05)
     assert fsm.state == 'FAILED' and pwm == 0
+
+
+def test_relative_pose_and_lidar_correction():
+    assert relative_pose((1.0, 2.0, math.pi / 2), (1.0, 3.0, math.pi / 2)) == pytest.approx((1.0, 0.0, 0.0))
+    o = DeadReckoning(1.4)
+    o.correct(0.5, 0.0, 0.0)
+    o.correct(0.2, 0.0, 0.0)          # 후진하면 이동량이 줄어야 함
+    assert o.travel == pytest.approx(0.2)

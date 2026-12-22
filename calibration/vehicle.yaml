@@ -1,0 +1,46 @@
+# CLE53 실측값 모음. 재야 하는 값은 전부 이 파일에만 적습니다.
+#
+# 쓰는 법
+#   1. 값을 재서 value 를 바꾸고 measured 를 true 로 고칩니다.
+#   2. 레포 맨 위에서  python3 calibration/apply.py  를 실행합니다.
+#      -> ROS 설정과 아두이노 calibration.h 가 함께 바뀌고, 아직 안 잰 항목을 알려 줍니다.
+#   3. 조향 값을 바꿨으면 아두이노에 펌웨어를 다시 올립니다.
+#
+# 위치 기준: 원점 = 뒷바퀴 축 가운데 바로 아래 바닥.  x = 앞(+), y = 왼쪽(+), z = 위(+), 단위 m.
+#            방향(yaw)은 앞이 0도, 왼쪽으로 돌면 +.
+# 재는 방법은 docs/CALIBRATION.md 참고.
+
+steering:
+  # 바퀴 각도(도, 왼쪽 -, 오른쪽 +)와 그때의 가변저항 값. 양 끝과 0도는 꼭 필요하고, 중간값을 더 넣으면 정확해집니다.
+  angle_to_pot: {value: [[-30, 300], [0, 512], [30, 700]], measured: false}
+  end_margin_pot: {value: 15, measured: true}       # 기계적 끝에서 덜 꺾는 여유(설계값)
+  min_turn_radius: {value: 1.40, measured: false}   # 끝까지 꺾고 돈 원의 반경(뒷바퀴 축 가운데 기준)
+
+body:
+  mass_kg: {value: 20.0, measured: false}           # 노트북·배터리·센서 포함. 지금은 기록용(계산에 안 씀)
+  wheelbase: {value: 0.80, measured: false}         # 앞바퀴 축 ~ 뒷바퀴 축
+  front_overhang: {value: 0.20, measured: false}    # 앞바퀴 축 ~ 센서 포함 앞 끝
+  rear_overhang: {value: 0.10, measured: false}     # 뒷바퀴 축 ~ 센서 포함 뒤 끝
+  width: {value: 0.55, measured: false}             # 센서 포함 폭
+
+drive:
+  # [PWM, 속도 m/s]. 평지에서 3m 를 달린 시간으로 계산. 2개 이상 필요
+  pwm_to_speed: {value: [[65, 0.10], [75, 0.14], [90, 0.20]], measured: false}
+  steer_settle_s: {value: 0.8, measured: false}     # 조향이 왼쪽 끝에서 오른쪽 끝까지 가는 시간
+
+sensors:
+  lidar: {value: {x: 1.00, y: 0.0, z: 0.15, yaw_deg: 0.0}, measured: false}
+  ultrasonic_s1_front_left: {value: {x: 1.00, y: 0.22, z: 0.20, yaw_deg: 0.0}, measured: false}
+  ultrasonic_s2_front_right: {value: {x: 1.00, y: -0.22, z: 0.20, yaw_deg: 0.0}, measured: false}
+  ultrasonic_s3_left: {value: {x: 0.40, y: 0.27, z: 0.20, yaw_deg: 90.0}, measured: false}
+  ultrasonic_s4_right: {value: {x: 0.40, y: -0.27, z: 0.20, yaw_deg: -90.0}, measured: false}
+  ultrasonic_s5_rear_left: {value: {x: -0.10, y: 0.22, z: 0.20, yaw_deg: 180.0}, measured: false}
+  ultrasonic_s6_rear_right: {value: {x: -0.10, y: -0.22, z: 0.20, yaw_deg: 180.0}, measured: false}
+
+cameras:
+  # 카메라 각도와 높이는 다시 설치할 때 맞추기 위한 기록. 인식에는 아래 bev 점이 쓰이고, 각도 영향은 그 안에 들어 있음
+  lane_mount: {value: {x: 0.20, y: 0.0, z: 0.70, pitch_deg: 30.0}, measured: false}
+  signal_mount: {value: {x: 0.20, y: 0.10, z: 0.70, pitch_deg: 0.0}, measured: false}
+  # calib_birdeye 결과. 바닥 점은 [오른쪽 m, 앞범퍼에서 앞쪽 m] (v0.1 도구의 좌표 그대로)
+  lane_bev_image_pts: {value: [180.0, 460.0, 460.0, 460.0, 400.0, 300.0, 240.0, 300.0], measured: false}
+  lane_bev_ground_pts: {value: [-0.45, 0.6, 0.45, 0.6, 0.45, 1.6, -0.45, 1.6], measured: false}

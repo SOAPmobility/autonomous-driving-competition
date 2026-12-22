@@ -77,9 +77,14 @@ class ParkingFSM:
                      'center_x': g0 + slack / 2 + self.car.rear_overhang}
 
     # 한 주기 --------------------------------------------------------------
-    def step(self, us, dt):
-        """us: 초음파 6개(m, 반사 없음 = None). 반환 (steer -100~100, pwm)."""
+    def step(self, us, dt, pose=None):
+        """us: 초음파 6개(m, 반사 없음 = None). pose: 라이다 위치 (x, y, yaw), 없으면 속도표로 추정.
+
+        반환 (steer -100~100, pwm).
+        """
         self.t_state += dt
+        if pose is not None:
+            self.odom.correct(*pose)
         steer, pwm = self._decide(us)
         if abs(steer - self.last_steer) > 20:
             self.settle = self.p.steer_settle_s * abs(steer - self.last_steer) / 200.0

@@ -34,7 +34,7 @@ class ParallelParkingEnv(gym.Env):
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
         case = int(self.np_random.integers(1 << 30))
-        self.sim = ParkingSim(random_config(case, self.radius, self.condition))
+        self.sim = ParkingSim(random_config(case, self.radius, self.condition, lidar=True))
         self.fsm = ParkingFSM(CarGeometry(min_turn_radius=self.radius))
         self.us = self.sim.ultrasonic()
         self.n, self.last = 0, (0.0, 0.0)
@@ -48,7 +48,7 @@ class ParallelParkingEnv(gym.Env):
         return self._obs(), {}
 
     def _advance(self, d_steer, speed):
-        steer, pwm = self.fsm.step(self.us, DT)
+        steer, pwm = self.fsm.step(self.us, DT, self.sim.lidar_pose())
         steer = max(-100.0, min(100.0, steer + d_steer))
         db = self.fsm.p.pwm_deadband
         if pwm:

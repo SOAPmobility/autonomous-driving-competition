@@ -50,11 +50,11 @@ source install/setup.bash
 
 ## 2. 아두이노 펌웨어 올리기와 조향 보정 (가장 먼저, 차를 받침대에 올리고)
 
-1. Arduino IDE로 `cle53_drive.ino`를 메가에 올립니다. 처음에는 `STEER_CALIBRATED = false`라서 **조향모터가 위치 제어로는 안 움직입니다.** 보정 전에 엉뚱한 방향으로 끝까지 밀어붙이는 일을 막기 위한 장치입니다.
+1. Arduino IDE로 `cle53_drive.ino`를 메가에 올립니다. 조향 실측값을 넣기 전에는 `calibration.h`의 `STEER_CALIBRATED = false`라서 **조향모터가 위치 제어로는 안 움직입니다.** 보정 전에 엉뚱한 방향으로 끝까지 밀어붙이는 일을 막기 위한 장치입니다.
 2. 시리얼 모니터를 115200bps, "새 줄"로 엽니다. 초당 20줄씩 `S,pot,...`가 나오면 정상입니다.
-3. **조향 센서 값 재기:** SMPS를 끈 채 바퀴를 손으로 왼쪽 끝 → 가운데 → 오른쪽 끝으로 돌리면서, 각 위치의 첫 번째 숫자(pot)를 적습니다. 이 값을 `POT_LEFT`, `POT_CENTER`, `POT_RIGHT`에 넣습니다.
+3. **조향 센서 값 재기:** SMPS를 끈 채 바퀴를 손으로 왼쪽 끝 → 가운데 → 오른쪽 끝으로 돌리면서, 각 위치의 첫 번째 숫자(pot)를 적습니다. 이 값은 레포 맨 위 `calibration/vehicle.yaml`의 `steering.angle_to_pot`에 넣습니다(자세한 방법: `docs/CALIBRATION.md`).
 4. **조향모터 방향 확인:** SMPS를 켜고 `M,90`을 보냅니다. 0.3초만 움직이고 멈추니 몇 번 보내도 됩니다. 바퀴가 **오른쪽**으로 가야 정상이고, 왼쪽으로 가면 `MOT_S`의 `invert`를 `true`로 바꿉니다.
-5. `STEER_CALIBRATED = true`로 바꿔 다시 올립니다.
+5. `measured: true`로 바꾸고 `python3 calibration/apply.py`를 실행한 뒤 펌웨어를 다시 올립니다.
 6. 여기부터는 명령을 0.3초 안에 계속 보내야 해서 시리얼 모니터로는 어렵습니다. 4장의 **키보드 조종**(`teleop_key_node`)으로 확인합니다.
    - `x` → 바퀴가 가운데로, `d`를 5번 → 오른쪽 절반으로 가면 정상
    - `w`를 7~8번(PWM 70~80) → **두 뒷바퀴 모두 전진**해야 함. 거꾸로 도는 쪽은 펌웨어에서 그 모터의 `invert = true`

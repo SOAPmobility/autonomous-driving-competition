@@ -7,6 +7,8 @@
   <license>Apache-2.0</license>
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>launch_ros</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
   <exec_depend>cle53_driving</exec_depend>
   <exec_depend>cle53_perception</exec_depend>
   <exec_depend>cle53_planning</exec_depend>

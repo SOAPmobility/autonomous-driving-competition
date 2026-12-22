@@ -1,7 +1,7 @@
-"""바퀴 엔코더가 없어서 'PWM -> 속도표 + 조향값'으로 위치를 추정한다.
+"""주차 중 위치 추정.
 
-배터리 전압과 바닥에 따라 틀어지므로, 주차처럼 몇 m 이내의 짧은 움직임에만 쓴다.
-라이다 오도메트리(rf2o 등)가 준비되면 이 클래스만 바꾸면 된다.
+기본은 라이다 오도메트리(rf2o)가 준 위치(correct)를 쓰고, 라이다가 끊긴 동안만
+'PWM -> 속도표 + 조향값' 추정(update)으로 이어 간다. 속도표는 배터리와 바닥에 따라 틀어진다.
 """
 import math
 
@@ -27,3 +27,15 @@ class DeadReckoning:
         self.y += v * math.sin(mid) * dt
         self.yaw += v * kappa * dt
         self.travel += v * dt
+
+    def correct(self, x, y, yaw):
+        """라이다가 잰 위치로 바꾼다. 좌표는 출발 위치 기준(X 앞, Y 왼쪽, yaw 반시계)."""
+        self.travel += (x - self.x) * math.cos(self.yaw) + (y - self.y) * math.sin(self.yaw)
+        self.x, self.y, self.yaw = x, y, yaw
+
+
+def relative_pose(origin, pose):
+    """origin 에서 본 pose. 둘 다 (x, y, yaw)."""
+    dx, dy, c, s = pose[0] - origin[0], pose[1] - origin[1], math.cos(origin[2]), math.sin(origin[2])
+    a = pose[2] - origin[2]
+    return c * dx + s * dy, -s * dx + c * dy, math.atan2(math.sin(a), math.cos(a))

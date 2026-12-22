@@ -24,6 +24,10 @@ class SimConfig:
     steer_time: float = 0.8      # 끝에서 끝까지 걸리는 시간
     us_noise: float = 0.01
     us_max: float = 2.0
+    lidar_odom: bool = False     # True 면 라이다 오도메트리를 흉내 내 위치를 준다
+    lidar_xy_noise: float = 0.01     # 아래 세 값은 가정. 실제 라이다로 재서 바꿀 것
+    lidar_yaw_noise: float = 0.01
+    lidar_scale_err: float = 0.02
     seed: int = 0
 
 
@@ -121,6 +125,14 @@ class ParkingSim:
                 out.append(max(0.02, d + self.rng.gauss(0, self.cfg.us_noise)))
         return out
 
+    def lidar_pose(self):
+        c, g = self.cfg, self.rng
+        if not c.lidar_odom:
+            return None
+        k = 1.0 + c.lidar_scale_err
+        return (self.x * k + g.gauss(0, c.lidar_xy_noise), self.y * k + g.gauss(0, c.lidar_xy_noise),
+                self.yaw + g.gauss(0, c.lidar_yaw_noise))
+
     def step(self, steer_cmd, pwm, dt):
         c = self.cfg
         target = max(-100.0, min(100.0, steer_cmd + c.steer_bias))
@@ -142,7 +154,7 @@ def run_fsm(sim, fsm, dt=0.05, t_max=240.0):
     parked = False
     trace = []
     while sim.t < t_max:
-        steer, pwm = fsm.step(sim.ultrasonic(), dt)
+        steer, pwm = fsm.step(sim.ultrasonic(), dt, sim.lidar_pose())
         sim.step(steer, pwm, dt)
         trace.append((sim.t, fsm.state, sim.x, sim.y, sim.yaw))
         if sim.collided():

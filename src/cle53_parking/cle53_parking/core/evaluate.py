@@ -25,18 +25,19 @@ CONDITIONS = {
 }
 
 
-def random_config(seed, radius, cond):
+def random_config(seed, radius, cond, lidar=False):
     g = random.Random(seed)
     er, es, eb = CONDITIONS[cond]
     return SimConfig(car=CarGeometry(min_turn_radius=radius * (1 + er * g.uniform(-1, 1))),
                      first_car_slot=seed % 2, side_gap=g.uniform(0.25, 0.58),
                      speed_per_pwm=0.004 * (1 + es * g.uniform(-1, 1)),
-                     steer_bias=eb * g.uniform(-1, 1), seed=seed)
+                     steer_bias=eb * g.uniform(-1, 1), lidar_odom=lidar,
+                     lidar_scale_err=0.02 * g.uniform(-1, 1), seed=seed)
 
 
 def trial(args):
-    seed, radius, cond = args
-    r = run_fsm(ParkingSim(random_config(seed, radius, cond)), ParkingFSM(CarGeometry(min_turn_radius=radius)))
+    seed, radius, cond, lidar = args
+    r = run_fsm(ParkingSim(random_config(seed, radius, cond, lidar)), ParkingFSM(CarGeometry(min_turn_radius=radius)))
     return 'ok' if r['ok'] else f"{r['why']}@{r['state']}"
 
 
@@ -44,11 +45,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--trials', type=int, default=60)
     ap.add_argument('--radius', type=float, nargs='+', default=[1.4])
+    ap.add_argument('--lidar', action='store_true', help='라이다 오도메트리 사용')
     a = ap.parse_args()
     with Pool() as pool:
         for radius in a.radius:
             for cond in CONDITIONS:
-                c = Counter(pool.map(trial, [(i, radius, cond) for i in range(a.trials)]))
+                c = Counter(pool.map(trial, [(i, radius, cond, a.lidar) for i in range(a.trials)]))
                 fails = ', '.join(f'{k} {v}' for k, v in c.most_common() if k != 'ok')
                 print(f"R={radius:.2f} {cond:13s} 성공 {c['ok']}/{a.trials}  {fails}", flush=True)
 

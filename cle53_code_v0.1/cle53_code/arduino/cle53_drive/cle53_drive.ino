@@ -12,7 +12,7 @@
     보내는 것(초당 20회): S,<pot>,<목표 pot>,<us1>,...,<us6>,<flags>
              flags: 1 = 워치독 정지, 2 = 조향 보정 안 됨, 4 = 조향 센서 이상
 
-  ★ 처음 올린 뒤 할 일: 아래 "보정값"을 채우고 STEER_CALIBRATED 를 true 로 (README 3장)
+  ★ 조향 실측값을 넣기 전에는 조향 위치 제어가 꺼져 있음 (docs/CALIBRATION.md)
 */
 
 // ───────── 핀 (팀 핀맵) ─────────
@@ -26,12 +26,11 @@ const uint8_t POT_PIN = A0;            // 조향 회전 센서 OUT
 const uint8_t US_TRIG[6] = {24, 26, 28, 30, 32, 34};
 const uint8_t US_ECHO[6] = {25, 27, 29, 31, 33, 35};
 
-// ───────── 보정값 (실측해서 채우기) ─────────
-const bool STEER_CALIBRATED = true;   // 아래 세 값을 잰 뒤 true 로
-const int  POT_LEFT   = 300;           // 조향 왼쪽 끝일 때 pot 값
-const int  POT_CENTER = 512;           // 바퀴가 똑바로일 때
-const int  POT_RIGHT  = 700;           // 오른쪽 끝일 때
-const int  STEER_END_MARGIN = 15;      // 끝에서 이만큼 덜 꺾음(기계적 끝에 부딪혀 모터가 버티지 않게)
+// ───────── 보정값 ─────────
+// 조향 실측값은 calibration.h 에 있음. calibration/vehicle.yaml 을 고치고 calibration/apply.py 를 실행하면 만들어짐
+#include "calibration.h"
+const int POT_LEFT  = STEER_POT[0];
+const int POT_RIGHT = STEER_POT[STEER_POINTS - 1];
 
 // ───────── 조향 제어 튜닝 ─────────
 const float STEER_KP      = 3.0;       // 오차 1당 PWM. 느리면 키우고, 목표를 지나쳐 떨면 줄임
@@ -51,7 +50,7 @@ int targetL = 0, targetR = 0, curL = 0, curR = 0;
 int steerCmd = 0;            // -100~100
 int steerRawPwm = 0;         // M 명령
 bool rawMode = false;
-int potTarget = POT_CENTER;
+int potTarget = 0;
 int potNow = 0;
 int usCm[6] = {-1, -1, -1, -1, -1, -1};
 uint8_t usIdx = 0;
@@ -80,12 +79,16 @@ int stepToward(int cur, int tgt, int step) {
 // 오른쪽으로 갈수록 pot 이 커지면 +1, 작아지면 -1
 int potDir() { return (POT_RIGHT >= POT_LEFT) ? 1 : -1; }
 
+// 조향 명령(-100~100) → 목표 pot. 실측한 점들 사이를 직선으로 이음
 int steerToPot(int s) {
   s = constrain(s, -100, 100);
-  int leftLim  = POT_LEFT  + STEER_END_MARGIN * ((POT_CENTER > POT_LEFT) ? 1 : -1);
-  int rightLim = POT_RIGHT + STEER_END_MARGIN * ((POT_CENTER > POT_RIGHT) ? 1 : -1);
-  if (s >= 0) return POT_CENTER + (long)(rightLim - POT_CENTER) * s / 100;
-  return POT_CENTER + (long)(leftLim - POT_CENTER) * (-s) / 100;
+  int i = 1;
+  while (i < STEER_POINTS - 1 && s > STEER_CMD[i]) i++;
+  long span = STEER_CMD[i] - STEER_CMD[i - 1];
+  int pot = STEER_POT[i - 1] + (long)(STEER_POT[i] - STEER_POT[i - 1]) * (s - STEER_CMD[i - 1]) / span;
+  int lo = min(POT_LEFT, POT_RIGHT) + STEER_END_MARGIN;       // 기계적 끝까지는 밀지 않음
+  int hi = max(POT_LEFT, POT_RIGHT) - STEER_END_MARGIN;
+  return constrain(pot, lo, hi);
 }
 
 void steeringControl() {
@@ -104,10 +107,8 @@ void steeringControl() {
     pwm = constrain(pwm, -STEER_MAX_PWM, STEER_MAX_PWM);
   }
   // 안전: 끝을 넘어섰는데 더 바깥으로 미는 명령이면 멈춤
-  int r = (potNow - POT_CENTER) * potDir();
-  int rMax = (POT_RIGHT - POT_CENTER) * potDir();
-  int lMax = (POT_LEFT - POT_CENTER) * potDir();               // 음수
-  if ((r > rMax && pwm > 0) || (r < lMax && pwm < 0)) pwm = 0;
+  if (((potNow - POT_RIGHT) * potDir() > 0 && pwm > 0) ||
+      ((potNow - POT_LEFT) * potDir() < 0 && pwm < 0)) pwm = 0;
   setMotor(MOT_S, pwm);
 }
 

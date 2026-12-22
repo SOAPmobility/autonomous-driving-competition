@@ -7,8 +7,9 @@
 ```bash
 git clone https://github.com/SOAPmobility/autonomous-driving-competition.git ~/cle53
 cd ~/cle53
+git clone -b ros2 https://github.com/MAPIRlab/rf2o_laser_odometry.git src/rf2o_laser_odometry   # 주차용 라이다 거리 추정
 source /opt/ros/humble/setup.bash
-sudo apt install -y python3-serial python3-opencv python3-pytest ros-humble-cv-bridge
+sudo apt install -y libboost-dev python3-serial python3-opencv python3-pytest ros-humble-cv-bridge
 colcon build --symlink-install        # 레포 맨 위에서. v0.1 과 새 패키지가 함께 빌드됨
 source install/setup.bash
 ```
@@ -24,14 +25,17 @@ ros2 run cle53_driving teleop_key_node
 ros2 topic echo /mission/state
 ```
 
-미션 1은 라이다 드라이버를 따로 켜서 `/scan` 이 나와야 합니다.
+미션 1과 미션 2는 라이다 드라이버를 따로 켜서 `/scan` 이 나와야 합니다.
+라이다 없이 주차를 시험하려면 `lidar_odom:=false` 를 붙입니다.
+조향 실측값을 넣기 전에는 조향이 움직이지 않는 것이 정상입니다([CALIBRATION.md](CALIBRATION.md)).
 **처음에는 반드시 바퀴를 띄운 상태에서** 실행하세요.
 
 ## 3. 차 없이 시험
 
 ```bash
 # 알고리즘 테스트 (ROS 필요 없음, 각자 컴퓨터에서 가능)
-pip install pytest numpy opencv-python
+pip install pytest numpy opencv-python pyyaml
+python3 -m pytest -q calibration
 for p in parking planning mission perception; do (cd src/cle53_$p && python3 -m pytest -q test); done
 
 # 주차 성공률

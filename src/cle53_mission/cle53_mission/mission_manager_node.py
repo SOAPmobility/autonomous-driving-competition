@@ -17,7 +17,7 @@ class MissionManagerNode(Node):
     def __init__(self):
         super().__init__('mission_manager_node')
         d = {f.name: f.default for f in fields(MissionParams)}
-        d.update({'mode': 'tournament', 'rate_hz': 20.0, 'timeout_s': 0.3, 'path_half_width': 0.30})
+        d.update({'mode': 'tournament', 'rate_hz': 20.0, 'timeout_s': 0.3, 'path_half_width': 0.30, 'unmeasured': ''})
         get = declare_all(self, d)
         self.fsm = MissionFSM(get('mode'), MissionParams(**{f.name: type(f.default)(get(f.name))
                                                             for f in fields(MissionParams)}))
@@ -38,6 +38,8 @@ class MissionManagerNode(Node):
         self.dt = 1.0 / float(get('rate_hz'))
         self.create_timer(self.dt, self.tick)
         self.get_logger().info(f'경기 모드: {self.fsm.mode}')
+        if get('unmeasured'):
+            self.get_logger().warn('아직 임시값인 항목(calibration/vehicle.yaml): ' + get('unmeasured'))
 
     def put(self, key, value):
         self.data[key] = (value, time.monotonic())
