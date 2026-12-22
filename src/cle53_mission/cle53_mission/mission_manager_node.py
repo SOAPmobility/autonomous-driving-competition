@@ -10,18 +10,20 @@ from std_msgs.msg import Bool, Float32, Int32MultiArray
 from cle53_driving.rosutil import CMD_QOS, declare_all
 from cle53_interfaces.msg import MissionState, ObstacleArray, TrafficLight
 
-from .core.mission_fsm import Inputs, MissionFSM, MissionParams, UNKNOWN
+from .core.mission_fsm import nearest_in_path, Inputs, MissionFSM, MissionParams, UNKNOWN
 
 
 class MissionManagerNode(Node):
     def __init__(self):
         super().__init__('mission_manager_node')
         d = {f.name: f.default for f in fields(MissionParams)}
-        d.update({'mode': 'tournament', 'rate_hz': 20.0, 'timeout_s': 0.3, 'path_half_width': 0.30, 'unmeasured': ''})
+        d.update({'mode': 'tournament', 'rate_hz': 20.0, 'timeout_s': 0.3, 'path_half_width': 0.30, 'unmeasured': '',
+                  'control.min_turn_radius': 1.40, 'control.bumper_to_rear_axle': 1.00})
         get = declare_all(self, d)
         self.fsm = MissionFSM(get('mode'), MissionParams(**{f.name: type(f.default)(get(f.name))
                                                             for f in fields(MissionParams)}))
         self.timeout, self.half = float(get('timeout_s')), float(get('path_half_width'))
+        self.r_min, self.b2r = float(get('control.min_turn_radius')), float(get('control.bumper_to_rear_axle'))
         self.data = {}             # 이름 -> (값, 받은 시각)
         self.enabled = False
         self.last_state = ''
@@ -50,9 +52,9 @@ class MissionManagerNode(Node):
         return v if time.monotonic() - t < self.timeout else default
 
     def on_obs(self, msg):
-        # 물체를 감싼 네모가 아니라 실제 점으로 판단. 비스듬한 차 옆을 지날 때 네모로 보면 앞이 막힌 것으로 착각함
-        ys = [y for o in msg.obstacles for x, y in zip(o.xs, o.ys) if abs(x) < self.half and y > 0]
-        self.put('front', min(ys) if ys else None)
+        steer = self.get_fresh('lane', (0, 0, 0))[0]
+        pts = [q for o in msg.obstacles for q in zip(o.xs, o.ys)]
+        self.put('front', nearest_in_path(pts, steer, self.half, self.r_min, self.b2r))
 
     def on_enable(self, msg):
         if msg.data and not self.enabled:

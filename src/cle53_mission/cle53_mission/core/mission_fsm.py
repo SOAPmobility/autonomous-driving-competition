@@ -10,10 +10,33 @@
 빨간불이 '확실할 때만' 선다. 신호를 못 읽었다고 서면 5초 정지로 미션 전체가 실패(c6)하지만,
 못 서고 지나가면 벌점 50점(d4)이라 덜 위험하기 때문이다.
 """
+import math
 from dataclasses import dataclass
 
 UNKNOWN, RED, YELLOW, GREEN = 0, 1, 2, 3
 MODES = ('tournament', 'mission1', 'mission1_signal', 'mission2')
+
+
+def nearest_in_path(points, steer, half, min_turn_radius, bumper_to_rear):
+    """지금 조향으로 계속 갈 때 차 앞부분이 닿을 물체까지의 거리(m). 없으면 None.
+
+    points: (x 오른쪽+, y 앞범퍼에서 앞+) 목록, steer: -100~100, half: 차 절반 폭 + 여유.
+    직진 네모로 보면 곡선에서 옆을 지나칠 물체에도 서 버리므로, 회전 원을 따라 쓸고 가는 폭으로 본다.
+    """
+    k = steer / 100.0 / min_turn_radius            # 곡률(+ = 오른쪽)
+    best = None
+    for x, y in points:
+        if y <= 0:
+            continue
+        if abs(k) < 0.02:
+            hit = abs(x) < half
+        else:
+            r, inner = 1 / abs(k), x if k > 0 else -x           # inner: 도는 안쪽이 +
+            dist = math.hypot(r - inner, y + bumper_to_rear)     # 회전 중심에서 물체까지
+            hit = r - half < dist < math.hypot(r + half, bumper_to_rear)
+        if hit and (best is None or y < best):
+            best = y
+    return best
 
 
 @dataclass

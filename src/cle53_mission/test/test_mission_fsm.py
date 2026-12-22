@@ -63,3 +63,13 @@ def test_emergency_stop_and_bad_mode():
     assert MissionFSM('mission1').step(Inputs(lane_cmd=LANE, front_obstacle=0.1), 0.05) == (10, 0, 0)
     with pytest.raises(ValueError):
         MissionFSM('abc')
+
+
+def test_estop_follows_the_turning_path():
+    from cle53_mission.core.mission_fsm import nearest_in_path as near
+    args = (0.30, 1.40, 1.00)
+    assert near([(0.29, 0.15)], 0, *args) == 0.15            # 직진이면 닿음
+    assert near([(0.29, 0.15)], -40, *args) is None          # 왼쪽으로 도는 중이면 오른쪽 모서리는 지나침
+    assert near([(0.0, 0.15)], -40, *args) == 0.15           # 정면은 돌아도 닿음
+    assert near([(-0.32, 0.2)], -40, *args) == 0.2           # 도는 안쪽에 있으면 닿음
+    assert near([(0.0, -0.1)], 0, *args) is None
