@@ -1,0 +1,149 @@
+# CLE53 통합 설정 파일.
+# "실측" 표시 항목은 반드시 차량 실측 후 값을 업데이트하세요.
+# 바닥 좌표: x = 차 가운데 기준 오른쪽(+), y = 앞범퍼에서 앞쪽(+), 단위 m
+
+/**:
+  ros__parameters:
+    bev:                      # 높은 시야각 차선 카메라 BEV 변환 (calib_birdeye 결과 붙여넣기 - 실측)
+      image_pts: [180.0, 460.0, 460.0, 460.0, 400.0, 300.0, 240.0, 300.0]
+      ground_pts: [-0.45, 0.6, 0.45, 0.6, 0.45, 1.6, -0.45, 1.6]
+      x_min: -1.5
+      x_max: 1.5
+      y_min: 0.4              # 차체/후드에 가리지 않는 최소 전방 거리
+      y_max: 2.5
+      res: 0.01               # 1픽셀 = 1cm
+
+    lane:
+      line_spacing: 0.90      # 두 선 중심 간격 = 차로 85cm + 선 5cm
+      line_width: 0.05
+      tophat_width: 0.21
+      min_contrast: 35        # 어두우면 낮추고, 바닥 반사/얼룩이 잡히면 높임
+      n_windows: 10
+      window_margin: 0.15
+      min_pix: 25
+      base_search: 0.30
+      base_min: 10
+      min_span: 0.35
+      width_tol: 0.25
+      region_half: 0.425
+      dash_min_gap: 0.20      # 점선으로 볼 최소 끊김 길이 - 트랙 점선 간격(실측)보다 작게
+      solid_max_gap: 0.10     # 끊김이 모두 이보다 짧으면 실선
+      type_min_view: 0.80
+      gap_tol: 40.0
+      type_votes: 10          # 종류를 알아낸 최근 10장 중 6장 이상 같아야 인정
+      type_memory: 60         # 이 장수(30fps 에서 2초) 동안 새 근거가 없으면 '모름'
+
+    avoid:                    # 오른쪽 우선, 점선일 때만 차로 변경 (실선·모름이면 정지)
+      avoid_dist: 2.0         # 내 차로 앞 장애물이 이 안에 들어오면 판단 시작(앞범퍼 기준 m)
+      lane_width: 0.90        # lane.line_spacing 과 같은 값
+      lookahead: 0.7
+      done_offset: 0.12
+      done_ticks: 5
+
+    control:
+      wheelbase: 0.80             # 앞바퀴 축 ~ 뒷바퀴 축 (실측)
+      bumper_to_rear_axle: 1.00   # 앞범퍼 ~ 뒷바퀴 축 (실측)
+      min_turn_radius: 1.40       # 조향 최대 회전 반경 (실측)
+      lookahead: 1.2
+      lookahead_per_pwm: 0.0
+      lane_bias: -0.03
+      steer_gain: 1.0
+      steer_lpf: 0.5
+      steer_rate: 25.0
+      base_pwm: 90                # 처음엔 70~90 저속으로 테스트
+      min_pwm: 60
+      curve_slowdown: 0.8
+      min_confidence: 0.5
+      lost_stop_s: 4.0
+
+# ───────── 카메라 1: 높은 시야각 차선(BEV) 전용 ─────────
+lane_camera_node:
+  ros__parameters:
+    device: /dev/video0           # 여러 대 연결 시 /dev/v4l/by-path/... 고정 경로 권장
+    width: 640
+    height: 480
+    fps: 30
+    topic: camera/lane/image_raw
+    frame_id: camera_lane
+    mjpg: true
+
+# ───────── 카메라 2: 삼각대 원거리 신호등 전용 ─────────
+traffic_camera_node:
+  ros__parameters:
+    device: /dev/video2           # 실제 포트 확인 후 /dev/v4l/by-path/... 로 변경
+    width: 640
+    height: 480
+    fps: 20
+    topic: camera/traffic/image_raw
+    frame_id: camera_traffic
+    mjpg: true
+
+lane_detector_node:
+  ros__parameters:
+    # mode 는 drive.launch.py 의 lane_source 인자로 정한다 (opencv -> lines, yolo -> region)
+    image_topic: camera/lane/image_raw
+    region_class: lane2
+    debug_every: 3
+
+traffic_light_node:
+  ros__parameters:
+    image_topic: camera/traffic/image_raw
+    roi_x_min: 0.15
+    roi_x_max: 0.85
+    roi_y_min: 0.0
+    roi_y_max: 0.65
+    min_pixels: 35
+    min_saturation: 110
+    min_value: 150
+    vote_window: 5
+    debug_every: 3
+
+lidar_obstacle_node:
+  ros__parameters:
+    scan_topic: /scan
+    angle_offset_deg: 0.0         # 라이다 0°가 뒤를 향하면 180.0
+    min_range_m: 0.05             # 바짝 붙은 물체도 장애물로 봄. 차체가 잡히면 blind_angles_deg 로 제외
+    max_range_m: 6.0
+    front_half_angle_deg: 25.0
+    side_max_angle_deg: 90.0
+    stop_dist_m: 0.65             # 이 거리 이내 전방 장애물 -> 즉시 정지
+    lidar_y_m: 0.0                # 앞범퍼 기준 라이다 위치 (뒤쪽이면 음수, 실측)
+    lane_width_m: 0.90
+    path_half_width_m: 0.40       # 내 차로에서 장애물로 볼 좌우 폭
+    side_back_m: 1.0              # 옆 차로 확인 범위: 앞범퍼 뒤 1m ~ 앞 3m
+    side_ahead_m: 3.0
+    min_points: 3
+    blind_angles_deg: [135.0, 180.0, -180.0, -135.0]  # 차체 가림 각도 구간 [lo, hi, ...]
+    log_every: 20
+
+lane_follower_node:
+  ros__parameters:
+    rate_hz: 20.0
+    lane_timeout_s: 0.3
+    sensor_timeout_s: 0.5
+    log_every: 10
+    # use_lidar / use_traffic_light 는 drive.launch.py 인자로 켠다.
+    # 여기에 적으면 이 파일 값이 런치 인자를 덮어써서 항상 꺼지므로 적지 않는다.
+    stop_only_on_crosswalk: true
+    crosswalk_hold_s: 2.0
+
+serial_bridge_node:
+  ros__parameters:
+    port: /dev/ttyACM0            # udev 규칙 적용 후 /dev/arduino 권장
+    baud: 115200
+    rate_hz: 30.0
+    cmd_timeout_s: 0.3
+    max_pwm: 200
+    invert_steer: false           # a/d 키와 바퀴 방향이 반대면 true
+
+recorder_node:
+  ros__parameters:
+    image_topic: camera/lane/image_raw
+    out_dir: ~/cle53_data
+    save_hz: 5.0
+
+teleop_key_node:
+  ros__parameters:
+    speed_step: 10
+    steer_step: 10
+    max_pwm: 150

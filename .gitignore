@@ -10,3 +10,8 @@ cle53_data/
 runs/
 rl/parking/*.zip
 src/rf2o_laser_odometry/
+ros2_ws/src/sllidar_ros2/
+*.egg-info/
+lane_check/
+*.bag
+*.db3

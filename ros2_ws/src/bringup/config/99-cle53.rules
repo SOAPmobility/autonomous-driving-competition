@@ -1,0 +1,11 @@
+# 장치 이름 고정 (재부팅·재연결해도 포트 번호가 안 바뀌게)
+# 설치:
+#   sudo cp 99-cle53.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload && sudo udevadm trigger
+#
+# 아두이노 메가 2560 (정품 2341:0042) -> /dev/arduino
+SUBSYSTEM=="tty", ATTRS{idVendor}=="2341", ATTRS{idProduct}=="0042", SYMLINK+="arduino", MODE="0666"
+# 라이다 USB 보드 CP210x (10c4:ea60) -> /dev/lidar
+SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", SYMLINK+="lidar", MODE="0666"
+# 카메라는 같은 모델 여러 대 구분을 위해 아래 명령으로 확인한 고정 경로를 params.yaml 에 입력:
+#   ls -l /dev/v4l/by-path/

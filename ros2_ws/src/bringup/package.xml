@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>bringup</name>
+  <version>0.2.0</version>
+  <description>CLE53 통합 실행 패키지: 단계별 launch 파일, 통합 파라미터, udev 장치 고정 규칙</description>
+  <maintainer email="team@example.com">CLE53 team</maintainer>
+  <license>Apache-2.0</license>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>perception</exec_depend>
+  <exec_depend>planning</exec_depend>
+  <exec_depend>control</exec_depend>
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>
