@@ -2,6 +2,10 @@
 
 2027 SKKU Autonomous Driving Competition — CLE53 자율주행 스택 (Ubuntu 22.04 + ROS 2 Humble + Arduino Mega 2560)
 
+> **⚠️ 실행 전 확인**
+> - 장애물 회피와 점선·실선 인식은 **가상 트랙에서만 시험**했습니다. 실제 트랙·카메라·모터로는 아직 확인하지 않았으니, 처음에는 바퀴를 띄우거나 저속으로, 비상정지(space)를 준비하고 시험하세요.
+> - 이 `ros2_ws`와 `architecture-draft` 브랜치의 `src/cle53_*` 패키지를 **동시에 실행하지 마세요**. 서로 별개인 주행 코드라 같은 라이다·아두이노 포트를 두고 충돌할 수 있습니다.
+
 ## 폴더 구조
 
 ```text
@@ -84,6 +88,9 @@ ros2 launch bringup lidar.launch.py view:=true
 - 내 차로 앞 `avoid.avoid_dist`(2.0m) 안에 장애물이 있으면 **오른쪽을 먼저**, 안 되면 왼쪽을 봅니다.
 - 그쪽 선이 **점선**이고 옆 차로가 비어 있을 때만 넘어갑니다. 실선이거나 종류를 모르면 넘지 않고, 양쪽 다 안 되면 정지합니다.
 - 넘어간 뒤에는 그 차로를 계속 달립니다. `lane_source:=yolo` 에서는 선 종류를 알 수 없어 회피하지 않고 정지합니다.
+- 회피와 별개로 다음 경우에는 바로 정지합니다.
+  - `LIDAR_STOP`: 전방 장애물이 `stop_dist_m`(0.65m) 이내
+  - `LIDAR_LOST`: 라이다 처리 결과가 `sensor_timeout_s`(0.5초) 넘게 끊김. 라이다 드라이버(`/scan`)가 꺼져 있어도 출발하지 않습니다.
 - 실측 필요: `lane.dash_min_gap`(트랙 점선 간격보다 작게), `lidar_y_m`(앞범퍼 기준 라이다 위치), `bev:` 보정값
 - 가상 트랙 시험: `python3 -m pytest -q src/planning/test`
 
@@ -107,6 +114,7 @@ ros2 launch bringup drive.launch.py use_lidar:=true use_traffic_light:=true
 # 별도 터미널에서 키보드 실행 (m = 자율 시작/정지, space = 비상정지)
 ros2 run control teleop_key_node
 ```
+`use_lidar`, `use_traffic_light`, `lane_source`는 위처럼 **launch 인자로만** 켜세요. `params.yaml`의 `use_lidar`, `use_traffic_light`, `mode`가 launch 인자를 덮어써 옵션이 무시되던 문제가 있어 파일에서 뺐습니다. 다시 적으면 같은 문제가 생깁니다.
 
 ### 디버그 화면 확인
 ```bash
