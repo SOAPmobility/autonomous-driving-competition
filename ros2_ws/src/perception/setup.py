@@ -25,6 +25,7 @@ setup(
             'lidar_viewer_node = perception.lidar_viewer_node:main',
             'recorder_node = perception.recorder_node:main',
             'calib_birdeye = perception.tools.calib_birdeye:main',
+            'view_cameras = perception.tools.view_cameras:main',
         ],
     },
 )

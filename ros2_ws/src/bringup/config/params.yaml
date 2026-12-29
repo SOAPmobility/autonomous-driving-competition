@@ -59,7 +59,7 @@
 # ───────── 카메라 1: 높은 시야각 차선(BEV) 전용 ─────────
 lane_camera_node:
   ros__parameters:
-    device: /dev/video0           # 여러 대 연결 시 /dev/v4l/by-path/... 고정 경로 권장
+    device: /dev/cam_lane         # 바닥을 보는 C920 (99-cle53.rules 가 만드는 고정 이름)
     width: 640
     height: 480
     fps: 30
@@ -70,7 +70,7 @@ lane_camera_node:
 # ───────── 카메라 2: 삼각대 원거리 신호등 전용 ─────────
 traffic_camera_node:
   ros__parameters:
-    device: /dev/video2           # 실제 포트 확인 후 /dev/v4l/by-path/... 로 변경
+    device: /dev/cam_traffic      # 정면을 보는 C920 (99-cle53.rules 가 만드는 고정 이름)
     width: 640
     height: 480
     fps: 20
@@ -129,7 +129,7 @@ lane_follower_node:
 
 serial_bridge_node:
   ros__parameters:
-    port: /dev/ttyACM0            # udev 규칙 적용 후 /dev/arduino 권장
+    port: /dev/arduino            # 99-cle53.rules 가 만드는 고정 이름
     baud: 115200
     rate_hz: 30.0
     cmd_timeout_s: 0.3

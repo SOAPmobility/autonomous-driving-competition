@@ -7,5 +7,10 @@
 SUBSYSTEM=="tty", ATTRS{idVendor}=="2341", ATTRS{idProduct}=="0042", SYMLINK+="arduino", MODE="0666"
 # 라이다 USB 보드 CP210x (10c4:ea60) -> /dev/lidar
 SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", SYMLINK+="lidar", MODE="0666"
-# 카메라는 같은 모델 여러 대 구분을 위해 아래 명령으로 확인한 고정 경로를 params.yaml 에 입력:
-#   ls -l /dev/v4l/by-path/
+# 카메라 2대는 같은 C920 이고 시리얼 번호가 없어서 "허브의 몇 번 구멍인지"로 구분한다.
+# 노트북 쪽 포트 번호(?)는 보지 않으므로 허브를 노트북의 다른 USB 포트에 꽂아도 된다.
+# 허브 안에서 카메라 위치를 바꾸거나, 사이에 허브를 더 끼우면 아래 숫자를 고쳐야 한다.
+#   바깥 허브 4번에 연결된 안쪽 허브의 2번 -> 차선(바닥) 카메라
+SUBSYSTEM=="video4linux", ATTR{index}=="0", KERNELS=="*-?.4.2", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="08e5", SYMLINK+="cam_lane"
+#   바깥 허브 2번 -> 신호등(정면) 카메라
+SUBSYSTEM=="video4linux", ATTR{index}=="0", KERNELS=="*-?.2", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="08e5", SYMLINK+="cam_traffic"

@@ -19,8 +19,8 @@ def generate_launch_description():
 
     return LaunchDescription([
         DeclareLaunchArgument('params', default_value=default_params),
-        DeclareLaunchArgument('port', default_value='/dev/ttyACM0',
-                              description='아두이노 포트 (udev 적용 시 /dev/arduino)'),
+        DeclareLaunchArgument('port', default_value='/dev/arduino',
+                              description='아두이노 포트 (99-cle53.rules 가 만드는 고정 이름)'),
         Node(
             package='control',
             executable='serial_bridge_node',

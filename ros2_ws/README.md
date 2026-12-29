@@ -37,12 +37,12 @@ colcon build --symlink-install
 source install/setup.bash
 ```
 
-### USB 장치 이름 고정 (`/dev/arduino`, `/dev/lidar`)
+### USB 장치 이름 고정 (`/dev/arduino`, `/dev/lidar`, `/dev/cam_lane`, `/dev/cam_traffic`)
 ```bash
 sudo cp /home/soap/autonomous-driving-competition/ros2_ws/src/bringup/config/99-cle53.rules /etc/udev/rules.d/
 sudo udevadm control --reload && sudo udevadm trigger
 ```
-카메라가 여러 대인 경우 `ls -l /dev/v4l/by-path/` 로 포트별 고정 경로를 확인해 `ros2_ws/src/bringup/config/params.yaml`의 `lane_camera_node.device`와 `traffic_camera_node.device`에 입력하세요.
+카메라 두 대는 같은 모델이라 USB 허브의 구멍 번호로 구분합니다. 허브를 노트북의 다른 포트에 꽂아도 되지만, 허브 안에서 카메라를 옮기면 `99-cle53.rules`의 번호도 고쳐야 합니다.
 
 ---
 
@@ -96,7 +96,8 @@ ros2 launch bringup lidar.launch.py view:=true
 
 ### Step 3. 높은 시야각 차선 카메라 BEV 보정
 ```bash
-ros2 run perception calib_birdeye --device /dev/video0
+ros2 run perception view_cameras     # 카메라 순서 확인 (q 로 종료)
+ros2 run perception calib_birdeye    # 바닥 기준점 4개 클릭, 끌어서 조정, Enter
 ```
 출력된 `image_pts`, `ground_pts`를 `ros2_ws/src/bringup/config/params.yaml`의 `bev:` 항목에 붙여 넣습니다.
 
