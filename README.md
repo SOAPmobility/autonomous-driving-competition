@@ -95,7 +95,7 @@ pip3 install pyserial opencv-python numpy
 | 코드 고치기·새 기능 | `cd ~/SOAP && claude` (Claude Code) |
 
 **점검용 스케치(hw_check, us_check, steer_only)를 올린 뒤에는 반드시 `cle53_drive` 를 다시 올려야 주행됩니다.**
-steer_only 로 저장한 조향 보정값은 다른 스케치를 올려도 EEPROM 에 남아 있습니다.
+steer_only 로 저장한 조향 보정값은 다른 스케치를 올려도 EEPROM 에 남아 있고, `cle53_drive` 가 켜질 때 자동으로 읽습니다.
 
 ## 하드웨어 요약 (자세한 건 CLAUDE.md)
 

@@ -12,26 +12,37 @@
     보내는 것(초당 20회): S,<pot>,<목표 pot>,<us1>,...,<us6>,<flags>
              flags: 1 = 워치독 정지, 2 = 조향 보정 안 됨, 4 = 조향 센서 이상
 
-  ★ 처음 올린 뒤 할 일: 아래 "보정값"을 채우고 STEER_CALIBRATED 를 true 로 (README 3장)
+  ★ 조향 보정: steer_only 스케치로 d → R, C, L → w(저장) 한 뒤 이 스케치를 올리면
+    EEPROM 의 값을 자동으로 읽음 (README 2장). 저장된 값이 없거나 이상하면 조향이 움직이지 않음
 */
+
+#include <EEPROM.h>
 
 // ───────── 핀 (팀 핀맵) ─────────
 struct MotorPins { uint8_t pwm, in1, in2; bool invert; };
 MotorPins MOT_L = {2, 3, 4, false};    // MD1 뒷바퀴 왼쪽
 MotorPins MOT_R = {5, 6, 7, false};    // MD2 뒷바퀴 오른쪽 (전진 명령에 뒤로 돌면 invert = true)
-MotorPins MOT_S = {9, 22, 23, false};  // MD3 조향 (M,+100 에 바퀴가 왼쪽으로 가면 invert = true)
+MotorPins MOT_S = {9, 22, 23, false};  // MD3 조향 (EEPROM 보정값이 있으면 invert 는 자동으로 정해짐)
 const uint8_t POT_PIN = A0;            // 조향 회전 센서 OUT
 
 // 초음파: S1 후방 대각 좌, S2 후방 대각 우, S3 좌측면(문), S4 우측면(문), S5 후면 좌, S6 후면 우 (좌우 = 운전석 기준, 전방은 라이다)
 const uint8_t US_TRIG[6] = {24, 26, 28, 30, 32, 34};
 const uint8_t US_ECHO[6] = {25, 27, 29, 31, 33, 35};
 
-// ───────── 보정값 (실측해서 채우기) ─────────
-const bool STEER_CALIBRATED = false;   // 아래 세 값을 잰 뒤 true 로
+// ───────── 보정값: EEPROM 에 저장된 값이 우선. 아래는 저장된 값이 없을 때만 씀 ─────────
+const bool STEER_CALIBRATED = false;   // 아래 세 값을 직접 재서 넣었을 때만 true 로
 const int  POT_LEFT   = 300;           // 조향 왼쪽 끝일 때 pot 값
 const int  POT_CENTER = 512;           // 바퀴가 똑바로일 때
 const int  POT_RIGHT  = 700;           // 오른쪽 끝일 때
 const int  STEER_END_MARGIN = 15;      // 끝에서 이만큼 덜 꺾음(기계적 끝에 부딪혀 모터가 버티지 않게)
+
+// steer_only.ino, hw_check.ino 와 같은 저장 형식 (바꾸면 셋 다 바꿀 것)
+const uint16_t EE_MAGIC = 0xC153;
+struct Cal { uint16_t magic; int left, center, right, dir; };   // dir: +PWM 일 때 pot 이 커지면 1, 작아지면 -1
+
+// 실제로 쓰는 값 (setup 에서 loadCal 이 EEPROM 값으로 바꿈)
+bool steerCal = STEER_CALIBRATED;
+int potLeft = POT_LEFT, potCenter = POT_CENTER, potRight = POT_RIGHT;
 
 // ───────── 조향 제어 튜닝 ─────────
 const float STEER_KP      = 3.0;       // 오차 1당 PWM. 느리면 키우고, 목표를 지나쳐 떨면 줄임
@@ -51,7 +62,7 @@ int targetL = 0, targetR = 0, curL = 0, curR = 0;
 int steerCmd = 0;            // -100~100
 int steerRawPwm = 0;         // M 명령
 bool rawMode = false;
-int potTarget = POT_CENTER;
+int potTarget = potCenter;
 int potNow = 0;
 int usCm[6] = {-1, -1, -1, -1, -1, -1};
 uint8_t usIdx = 0;
@@ -78,14 +89,38 @@ int stepToward(int cur, int tgt, int step) {
 }
 
 // 오른쪽으로 갈수록 pot 이 커지면 +1, 작아지면 -1
-int potDir() { return (POT_RIGHT >= POT_LEFT) ? 1 : -1; }
+int potDir() { return (potRight >= potLeft) ? 1 : -1; }
+
+// steer_only 의 w 로 저장한 보정값 불러오기. 믿을 수 없는 값이면 쓰지 않고 조향을 막음
+void loadCal() {
+  Cal k; EEPROM.get(0, k);
+  if (k.magic != EE_MAGIC) {
+    Serial.println(steerCal ? F("# 조향 보정: 코드에 적힌 값 사용") : F("# ! 조향 보정값 없음: steer_only 로 보정 후 w 로 저장하세요"));
+    return;
+  }
+  bool inRange = k.left >= 0 && k.left <= 1023 && k.center >= 0 && k.center <= 1023 && k.right >= 0 && k.right <= 1023;
+  bool between = (k.left < k.center && k.center < k.right) || (k.left > k.center && k.center > k.right);
+  if (!inRange || !between || (k.dir != 1 && k.dir != -1)
+      || abs(k.center - k.left) <= STEER_END_MARGIN || abs(k.right - k.center) <= STEER_END_MARGIN) {
+    steerCal = false;
+    Serial.println(F("# ! 저장된 조향 보정값이 이상함: steer_only 로 d, R, C, L, w 를 다시 하세요"));
+    return;
+  }
+  potLeft = k.left; potCenter = k.center; potRight = k.right;
+  potTarget = potCenter;
+  MOT_S.invert = (k.dir != potDir());      // 명령 + 가 항상 오른쪽이 되게
+  steerCal = true;
+  Serial.print(F("# 조향 보정(EEPROM): 왼쪽 ")); Serial.print(potLeft);
+  Serial.print(F(", 가운데 ")); Serial.print(potCenter);
+  Serial.print(F(", 오른쪽 ")); Serial.println(potRight);
+}
 
 int steerToPot(int s) {
   s = constrain(s, -100, 100);
-  int leftLim  = POT_LEFT  + STEER_END_MARGIN * ((POT_CENTER > POT_LEFT) ? 1 : -1);
-  int rightLim = POT_RIGHT + STEER_END_MARGIN * ((POT_CENTER > POT_RIGHT) ? 1 : -1);
-  if (s >= 0) return POT_CENTER + (long)(rightLim - POT_CENTER) * s / 100;
-  return POT_CENTER + (long)(leftLim - POT_CENTER) * (-s) / 100;
+  int leftLim  = potLeft  + STEER_END_MARGIN * ((potCenter > potLeft) ? 1 : -1);
+  int rightLim = potRight + STEER_END_MARGIN * ((potCenter > potRight) ? 1 : -1);
+  if (s >= 0) return potCenter + (long)(rightLim - potCenter) * s / 100;
+  return potCenter + (long)(leftLim - potCenter) * (-s) / 100;
 }
 
 void steeringControl() {
@@ -93,7 +128,7 @@ void steeringControl() {
   potFault = (potNow < POT_FAULT_LOW || potNow > POT_FAULT_HIGH);
   if (wdStop) { setMotor(MOT_S, 0); return; }
   if (rawMode) { setMotor(MOT_S, steerRawPwm); return; }        // 보정용 직접 구동
-  if (!STEER_CALIBRATED || potFault) { setMotor(MOT_S, 0); return; }
+  if (!steerCal || potFault) { setMotor(MOT_S, 0); return; }
 
   potTarget = steerToPot(steerCmd);
   int err = (potTarget - potNow) * potDir();                    // + 이면 오른쪽으로 더 가야 함
@@ -104,9 +139,9 @@ void steeringControl() {
     pwm = constrain(pwm, -STEER_MAX_PWM, STEER_MAX_PWM);
   }
   // 안전: 끝을 넘어섰는데 더 바깥으로 미는 명령이면 멈춤
-  int r = (potNow - POT_CENTER) * potDir();
-  int rMax = (POT_RIGHT - POT_CENTER) * potDir();
-  int lMax = (POT_LEFT - POT_CENTER) * potDir();               // 음수
+  int r = (potNow - potCenter) * potDir();
+  int rMax = (potRight - potCenter) * potDir();
+  int lMax = (potLeft - potCenter) * potDir();               // 음수
   if ((r > rMax && pwm > 0) || (r < lMax && pwm < 0)) pwm = 0;
   setMotor(MOT_S, pwm);
 }
@@ -133,7 +168,7 @@ void measureOneUltrasonic() {
 }
 
 void report() {
-  uint8_t flags = (wdStop ? 1 : 0) | (STEER_CALIBRATED ? 0 : 2) | (potFault ? 4 : 0);
+  uint8_t flags = (wdStop ? 1 : 0) | (steerCal ? 0 : 2) | (potFault ? 4 : 0);
   Serial.print(F("S,"));
   Serial.print(potNow); Serial.print(',');
   Serial.print(potTarget);
@@ -183,6 +218,7 @@ void readSerial() {
 
 void setup() {
   Serial.begin(115200);
+  loadCal();
   MotorPins all[3] = {MOT_L, MOT_R, MOT_S};
   for (uint8_t i = 0; i < 3; i++) {
     pinMode(all[i].pwm, OUTPUT); pinMode(all[i].in1, OUTPUT); pinMode(all[i].in2, OUTPUT);
