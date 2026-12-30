@@ -36,6 +36,7 @@ class State:
     watchdog: bool = False
     steer_uncalibrated: bool = False
     steer_fault: bool = False
+    stop_supported: bool = False
 
     @property
     def steer_problem(self):
@@ -59,6 +60,14 @@ def decode_state(line):
         vals = [int(x) for x in parts[1:]]
     except ValueError:
         return None
+    if not (0 <= vals[0] <= 1023 and 0 <= vals[1] <= 1023 and all(-1 <= v <= 300 for v in vals[2:8])):
+        return None
     flags = vals[8]
+    if flags < 0 or flags > 31:
+        return None
     return State(pot=vals[0], pot_target=vals[1], us_cm=vals[2:8], watchdog=bool(flags & 1),
-                 steer_uncalibrated=bool(flags & 2), steer_fault=bool(flags & 4))
+                 steer_uncalibrated=bool(flags & 2), steer_fault=bool(flags & 4), stop_supported=bool(flags & 16))
+
+
+def encode_stop():
+    return "X\n"
