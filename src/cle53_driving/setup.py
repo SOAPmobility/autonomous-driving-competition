@@ -5,7 +5,7 @@ package_name = 'cle53_driving'
 
 setup(
     name=package_name,
-    version='0.1.0',
+    version='0.2.0',
     packages=find_packages(exclude=['test']),
     data_files=[
         ('share/ament_index/resource_index/packages', ['resource/' + package_name]),
@@ -27,6 +27,8 @@ setup(
             'serial_bridge_node = cle53_driving.serial_bridge_node:main',
             'teleop_key_node = cle53_driving.teleop_key_node:main',
             'recorder_node = cle53_driving.recorder_node:main',
+            'lidar_obstacle_node = cle53_driving.lidar_obstacle_node:main',
+            'traffic_light_node = cle53_driving.traffic_light_node:main',
             'calib_birdeye = cle53_driving.tools.calib_birdeye:main',
             'test_lane_offline = cle53_driving.tools.test_lane_offline:main',
         ],

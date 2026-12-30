@@ -28,6 +28,8 @@ class CameraNode(Node):
         self.fail = 0
 
     def open(self):
+        if self.cap is not None:
+            self.cap.release()
         dev = int(self.device) if str(self.device).isdigit() else self.device
         self.cap = cv2.VideoCapture(dev, cv2.CAP_V4L2)
         if self.mjpg:   # 카메라 2대를 함께 쓰려면 MJPG 필수(YUYV는 USB 대역폭을 다 씀)
@@ -57,6 +59,9 @@ class CameraNode(Node):
                 self.fail = 0
             return
         self.fail = 0
+        if frame.shape[:2] != (self.h, self.w):
+            self.get_logger().error('영상 해상도가 보정 설정과 다름: 출력 차단', throttle_duration_sec=2.0)
+            return
         msg = self.br.cv2_to_imgmsg(frame, encoding='bgr8')
         msg.header.stamp = self.get_clock().now().to_msg()
         msg.header.frame_id = self.frame_id

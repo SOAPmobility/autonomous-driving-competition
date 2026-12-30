@@ -7,10 +7,11 @@
 
   시리얼 115200bps, 한 줄 = 한 메시지
     받는 것: C,<steer -100~100>,<left -255~255>,<right -255~255>   (steer + = 오른쪽, 속도 + = 전진)
-             M,<pwm -255~255>   조향모터 직접 구동(보정용, + = 오른쪽으로 가야 함)
+             X                 모든 모터 PWM 즉시 0, 워치독 상태로
+             M,<pwm>            통합 펌웨어에서는 거부 (보정은 steer_only 사용)
              P                  상태 즉시 보고
     보내는 것(초당 20회): S,<pot>,<목표 pot>,<us1>,...,<us6>,<flags>
-             flags: 1 = 워치독 정지, 2 = 조향 보정 안 됨, 4 = 조향 센서 이상
+             flags: 1 = 워치독 정지, 2 = 조향 보정 안 됨, 4 = 조향 센서 이상, 16 = X 정지 지원 통합 펌웨어
 
   ★ 조향 보정: steer_only 스케치로 d → R, C, L → w(저장) 한 뒤 이 스케치를 올리면
     EEPROM 의 값을 자동으로 읽음 (README 2장). 저장된 값이 없거나 이상하면 조향이 움직이지 않음
@@ -69,9 +70,13 @@ uint8_t usIdx = 0;
 unsigned long lastCmd = 0, lastCtrl = 0, lastUs = 0, lastReport = 0;
 bool wdStop = true;
 bool gotCmd = false;        // 부팅 후 첫 명령 전에는 아무것도 움직이지 않음
-bool potFault = false;
+bool potFault = false, stallFault = false;
+int stallPot = 0;
+unsigned long stallSince = 0; // 조향 PWM이 걸렸는데 센서가 변하지 않는 경우
+const unsigned long STALL_LIMIT_MS = 700; // 초기 안전값: 실차에서 검증 필요
 char buf[48];
 uint8_t bufLen = 0;
+bool discardLine = false;
 
 void setMotor(const MotorPins &m, int v) {
   v = constrain(v, -255, 255);
@@ -125,9 +130,11 @@ int steerToPot(int s) {
 
 void steeringControl() {
   potNow = analogRead(POT_PIN);
-  potFault = (potNow < POT_FAULT_LOW || potNow > POT_FAULT_HIGH);
-  if (wdStop) { setMotor(MOT_S, 0); return; }
-  if (rawMode) { setMotor(MOT_S, steerRawPwm); return; }        // 보정용 직접 구동
+  potFault = stallFault || (potNow < POT_FAULT_LOW || potNow > POT_FAULT_HIGH ||
+              (steerCal && (potNow < min(potLeft,potRight) - STEER_END_MARGIN ||
+                            potNow > max(potLeft,potRight) + STEER_END_MARGIN)));
+  if (wdStop) { stallSince = 0; setMotor(MOT_S, 0); return; }
+  if (rawMode) { setMotor(MOT_S, 0); return; }        // 보정용 직접 구동
   if (!steerCal || potFault) { setMotor(MOT_S, 0); return; }
 
   potTarget = steerToPot(steerCmd);
@@ -143,12 +150,27 @@ void steeringControl() {
   int rMax = (potRight - potCenter) * potDir();
   int lMax = (potLeft - potCenter) * potDir();               // 음수
   if ((r > rMax && pwm > 0) || (r < lMax && pwm < 0)) pwm = 0;
+  if (pwm == 0) {
+    stallSince = 0;
+  } else if (stallSince == 0 || abs(potNow - stallPot) >= 3) {
+    stallPot = potNow;
+    stallSince = millis();
+  } else if (millis() - stallSince >= STALL_LIMIT_MS) {
+    stallFault = potFault = true;
+    pwm = 0;  // 전원을 끄고 기계 결합과 보정을 확인해야 다시 시도 가능
+  }
   setMotor(MOT_S, pwm);
 }
 
 void driveControl() {
-  int tl = wdStop ? 0 : targetL;
-  int tr = wdStop ? 0 : targetR;
+  if (wdStop || !steerCal || potFault || rawMode) {
+    curL = curR = 0;
+    setMotor(MOT_L, 0); setMotor(MOT_R, 0);
+    return;
+  }
+  int tl = targetL, tr = targetR;
+  if (tl == 0) curL = 0;
+  if (tr == 0) curR = 0;
   curL = stepToward(curL, tl, DRIVE_STEP);
   curR = stepToward(curR, tr, DRIVE_STEP);
   setMotor(MOT_L, curL);
@@ -168,7 +190,7 @@ void measureOneUltrasonic() {
 }
 
 void report() {
-  uint8_t flags = (wdStop ? 1 : 0) | (steerCal ? 0 : 2) | (potFault ? 4 : 0);
+  uint8_t flags = (wdStop ? 1 : 0) | (steerCal ? 0 : 2) | (potFault ? 4 : 0) | 16;
   Serial.print(F("S,"));
   Serial.print(potNow); Serial.print(',');
   Serial.print(potTarget);
@@ -176,10 +198,18 @@ void report() {
   Serial.print(','); Serial.println(flags);
 }
 
+void hardStop() {
+  targetL = targetR = curL = curR = 0;
+  rawMode = false; steerRawPwm = 0; gotCmd = false; wdStop = true;
+  setMotor(MOT_L, 0); setMotor(MOT_R, 0); setMotor(MOT_S, 0);
+}
+
 void handleLine(char *s) {
+  if (s[0] == 'X' && s[1] == 0) { hardStop(); return; }
   if (s[0] == 'C' && s[1] == ',') {
-    int a, b, c;
-    if (sscanf(s + 2, "%d,%d,%d", &a, &b, &c) == 3) {
+    long a, b, c; char extra;
+    if (sscanf(s + 2, "%ld,%ld,%ld%c", &a, &b, &c, &extra) == 3 &&
+        a >= -100 && a <= 100 && b >= -255 && b <= 255 && c >= -255 && c <= 255) {
       steerCmd = constrain(a, -100, 100);
       targetL = constrain(b, -255, 255);
       targetR = constrain(c, -255, 255);
@@ -189,15 +219,7 @@ void handleLine(char *s) {
       wdStop = false;
     }
   } else if (s[0] == 'M' && s[1] == ',') {
-    int a;
-    if (sscanf(s + 2, "%d", &a) == 1) {
-      steerRawPwm = constrain(a, -255, 255);
-      rawMode = true;
-      targetL = targetR = 0;
-      lastCmd = millis();
-      gotCmd = true;
-      wdStop = false;
-    }
+    hardStop(); // 직접 PWM 보정은 steer_only.ino 에서만
   } else if (s[0] == 'P') {
     report();
   }
@@ -207,11 +229,12 @@ void readSerial() {
   while (Serial.available()) {
     char ch = Serial.read();
     if (ch == '\n' || ch == '\r') {
-      if (bufLen > 0) { buf[bufLen] = 0; handleLine(buf); bufLen = 0; }
-    } else if (bufLen < sizeof(buf) - 1) {
+      if (!discardLine && bufLen > 0) { buf[bufLen] = 0; handleLine(buf); }
+      bufLen = 0; discardLine = false;
+    } else if (!discardLine && bufLen < sizeof(buf) - 1) {
       buf[bufLen++] = ch;
     } else {
-      bufLen = 0;   // 너무 긴 줄은 버림
+      bufLen = 0; discardLine = true; // 줄 전체를 버림
     }
   }
 }
@@ -233,9 +256,9 @@ void loop() {
   readSerial();
   unsigned long now = millis();
   wdStop = !gotCmd || (now - lastCmd > WATCHDOG_MS);
-  if (wdStop) { rawMode = false; steerRawPwm = 0; }
+  if (wdStop) { hardStop(); }
 
   if (now - lastCtrl >= 10) { lastCtrl = now; steeringControl(); driveControl(); }
-  if (now - lastUs >= 15)   { lastUs = now; measureOneUltrasonic(); steeringControl(); }
+  if (now - lastUs >= 30)   { lastUs = now; measureOneUltrasonic(); } // 간섭을 줄이며 순차 전송
   if (now - lastReport >= REPORT_MS) { lastReport = now; report(); }
 }

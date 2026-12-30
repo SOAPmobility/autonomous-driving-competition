@@ -1,3 +1,5 @@
+> **v0.2 통합 후보:** [README_INTEGRATION.md](README_INTEGRATION.md) 먼저 읽기. 아래 v0.1 실행 설명보다 새 안내가 우선합니다.
+
 # SOAP — CLE53 자율주행차 코드 전체
 
 팀 SOAP 의 모든 코드가 이 폴더 하나에 있습니다. `~/SOAP` 에 두고 씁니다.

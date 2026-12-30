@@ -36,11 +36,11 @@
       steer_gain: 1.0
       steer_lpf: 0.5
       steer_rate: 25.0
-      base_pwm: 90                # 처음엔 낮게. 2바퀴 무침범이 되면 10씩 올리기
+      base_pwm: 75                # 처음엔 낮게. 2바퀴 무침범이 되면 10씩 올리기
       min_pwm: 60
       curve_slowdown: 0.8
       min_confidence: 0.5
-      lost_stop_s: 4.0            # 연습용 안전장치. 대회에서는 5초 정지 = 실패이므로 주의
+      lost_stop_s: 0.0            # 연습용 안전장치. 대회에서는 5초 정지 = 실패이므로 주의
 
 camera_node:
   ros__parameters:
@@ -69,7 +69,15 @@ serial_bridge_node:
     rate_hz: 30.0
     cmd_timeout_s: 0.3
     auto_timeout_s: 0.5       # 초. 키보드 노드 신호가 이만큼 끊기면 자율주행 정지(실측 아님)
-    max_pwm: 200              # 어떤 명령이 와도 이 값 이상으로는 안 보냄
+    max_pwm: 90              # 어떤 명령이 와도 이 값 이상으로는 안 보냄
+    calibration_verified: false  # 조향 L/C/R, 모터 방향, 라이다 정면, 실제 카메라 및 BEV 실측 후에만 true
+    motion_enable: false         # launch 에서 별도 동작 허가 (기본은 센서 점검)
+    state_timeout_s: 0.4
+    scan_timeout_s: 0.5
+    front_stop_m: 0.65           # 기존 회피 브랜치 값. 실제 제동거리 검증 필요
+    rear_stop_cm: 30             # 초기 정지 기준, 실제 제동거리 검증 필요
+    side_stop_cm: 15             # 초기 정지 기준, 실제 차폭/회전 반경 검증 필요
+    front_sector_deg: 40.0       # 초기값, 실제 범퍼·회전 반경 검증 필요
     invert_steer: false       # a/d 키와 바퀴 방향이 반대면 true
 
 recorder_node:
@@ -81,4 +89,26 @@ teleop_key_node:
   ros__parameters:
     speed_step: 10
     steer_step: 10
-    max_pwm: 150
+    max_pwm: 90
+
+traffic_camera_node:
+  ros__parameters:
+    width: 640
+    height: 480
+    fps: 30
+    mjpg: true
+
+traffic_light_node:
+  ros__parameters:
+    image_topic: camera/traffic/image_raw
+    roi_x_min: 0.15
+    roi_x_max: 0.85
+    roi_y_min: 0.0
+    roi_y_max: 0.65
+
+lidar_obstacle_node:
+  ros__parameters:
+    scan_topic: /scan
+    stop_dist_m: 0.65
+    lidar_y_m: 0.0 # 실측
+    blind_angles_deg: [135.0, 180.0, -180.0, -135.0] # 기존 값, 실측 전 회피 금지

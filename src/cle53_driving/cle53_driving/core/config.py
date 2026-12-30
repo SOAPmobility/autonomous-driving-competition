@@ -61,3 +61,17 @@ def load_yaml_params(path):
     merged.update(control_defaults())
     merged.update(flat)
     return merged
+
+
+def build_control_params(get):
+    return build_dataclass(ControlParams, 'control', get)
+
+
+def avoid_defaults():
+    from .avoid import AvoidParams
+    return {f'avoid.{f.name}': f.default for f in fields(AvoidParams)}
+
+
+def build_avoid_params(get):
+    from .avoid import AvoidParams
+    return build_dataclass(AvoidParams, 'avoid', get)
