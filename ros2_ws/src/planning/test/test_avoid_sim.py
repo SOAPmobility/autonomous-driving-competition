@@ -19,7 +19,7 @@ from planning.core.control import LaneTarget, PurePursuit
 
 cv2.setNumThreads(1)     # 병렬로 돌릴 때 서로 느려지지 않게
 PARAMS = os.path.join(os.path.dirname(__file__), '../../bringup/config/params.yaml')
-TOP = 235       # 영상에서 바닥을 그리기 시작하는 줄 (이 보정값에서 BEV 끝 2.5m 보다 위)
+TOP = 0         # 영상에서 바닥을 그리기 시작하는 줄 (실측 카메라는 지평선이 화면 밖 위쪽이라 맨 윗줄부터 바닥)
 CAR_HALF_W, REAR_OVERHANG = 0.28, 0.20
 SOLID, DASHED = 'solid', 'dashed'
 
