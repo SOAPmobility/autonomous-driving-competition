@@ -1,0 +1,83 @@
+# CLE53 설정 파일. "실측" 표시 항목은 반드시 우리 차로 재서 바꾸세요.
+# 바닥 좌표: x = 차 가운데에서 오른쪽(+), y = 앞범퍼에서 앞쪽(+), 단위 m
+
+/**:
+  ros__parameters:
+    bev:                      # 위에서 본 시점 변환 — calib_birdeye 도구 결과를 붙여 넣기 (실측)
+      image_pts: [180.0, 460.0, 460.0, 460.0, 400.0, 300.0, 240.0, 300.0]
+      ground_pts: [-0.45, 0.6, 0.45, 0.6, 0.45, 1.6, -0.45, 1.6]
+      x_min: -1.5
+      x_max: 1.5
+      y_min: 0.4              # 카메라에 보이는 가장 가까운 바닥(후드에 가리는 부분 제외)
+      y_max: 2.5
+      res: 0.01               # 1픽셀 = 1cm
+
+    lane:
+      line_spacing: 0.90      # 두 선 중심 간격 = 차로 85cm + 선 5cm (규정집 2.1)
+      line_width: 0.05
+      tophat_width: 0.21
+      min_contrast: 35        # 조명이 어두우면 낮추고, 바닥 얼룩을 선으로 잡으면 높임
+      n_windows: 10
+      window_margin: 0.15
+      min_pix: 25
+      base_search: 0.30
+      base_min: 10
+      min_span: 0.35
+      width_tol: 0.25
+      region_half: 0.425
+
+    control:
+      wheelbase: 0.80             # 앞바퀴 축 ~ 뒷바퀴 축 (실측)
+      bumper_to_rear_axle: 1.00   # 앞범퍼 ~ 뒷바퀴 축 (실측)
+      min_turn_radius: 1.40       # 조향 끝까지 꺾고 돈 원의 반경, 뒷바퀴 축 가운데 기준 (실측)
+      lookahead: 1.2              # 크게 하면 부드럽지만 곡선 안쪽을 깎고, 작게 하면 정확하지만 흔들림
+      lookahead_per_pwm: 0.0
+      lane_bias: -0.03            # 2차선 반시계: 점선(왼쪽) 쪽으로 3cm
+      steer_gain: 1.0
+      steer_lpf: 0.5
+      steer_rate: 25.0
+      base_pwm: 90                # 처음엔 낮게. 2바퀴 무침범이 되면 10씩 올리기
+      min_pwm: 60
+      curve_slowdown: 0.8
+      min_confidence: 0.5
+      lost_stop_s: 4.0            # 연습용 안전장치. 대회에서는 5초 정지 = 실패이므로 주의
+
+camera_node:
+  ros__parameters:
+    device: /dev/video0       # 차선 카메라. 고정하려면 /dev/v4l/by-path/... 경로 사용
+    width: 640
+    height: 480
+    fps: 30
+    mjpg: true
+
+lane_detector_node:
+  ros__parameters:
+    mode: lines               # lines = OpenCV 흰 선 / region = YOLO lane2 영역
+    region_class: lane2
+    debug_every: 3
+
+lane_follower_node:
+  ros__parameters:
+    rate_hz: 20.0
+    lane_timeout_s: 0.3
+    log_every: 10
+
+serial_bridge_node:
+  ros__parameters:
+    port: /dev/ttyACM0        # udev 규칙을 만들었다면 /dev/arduino
+    baud: 115200
+    rate_hz: 30.0
+    cmd_timeout_s: 0.3
+    max_pwm: 200              # 어떤 명령이 와도 이 값 이상으로는 안 보냄
+    invert_steer: false       # a/d 키와 바퀴 방향이 반대면 true
+
+recorder_node:
+  ros__parameters:
+    out_dir: ~/cle53_data
+    save_hz: 5.0
+
+teleop_key_node:
+  ros__parameters:
+    speed_step: 10
+    steer_step: 10
+    max_pwm: 150
