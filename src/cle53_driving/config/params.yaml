@@ -68,6 +68,7 @@ serial_bridge_node:
     baud: 115200
     rate_hz: 30.0
     cmd_timeout_s: 0.3
+    auto_timeout_s: 0.5       # 초. 키보드 노드 신호가 이만큼 끊기면 자율주행 정지(실측 아님)
     max_pwm: 200              # 어떤 명령이 와도 이 값 이상으로는 안 보냄
     invert_steer: false       # a/d 키와 바퀴 방향이 반대면 true
 

@@ -27,12 +27,14 @@
   - `config/params.yaml` 모든 튜닝 값, `launch/drive.launch.py`
 - `arduino/` 아두이노 스케치 (폴더 이름 = 파일 이름이어야 IDE 에서 열림)
   - `cle53_drive/` 주행 펌웨어 (평소에 올려 두는 것)
-  - `steer_only/` 조향 보정 (EEPROM 에 L/C/R 저장), `hw_check/` 전체 점검, `us_check/` 초음파만 확인
+  - `steer_only/` 조향 보정 (EEPROM 에 L/C/R/방향 저장 → cle53_drive 가 읽음), `hw_check/` 전체 점검, `us_check/` 초음파만 확인
 - `tools/` ROS 없이 쓰는 점검 도구: hw_check.py(전체), lidar_view.py, cam_check.py(간단), cam_view.py(자세히)
 - `print/` 3D 출력 파일 (조향 센서 홀더·이음쇠)
 - 시리얼 프로토콜 (바꾸면 펌웨어와 serial_bridge 둘 다 바꿀 것):
   - 노트북→아두이노: `C,<steer -100~100>,<left pwm>,<right pwm>` / `M,<pwm>` / `P`
   - 아두이노→노트북 (초당 20회): `S,<pot>,<target>,<us1..us6 cm>,<flags>`
+  - flags(더해서 옴): 1 워치독 정지, 2 조향 보정 안 됨, 4 조향 센서 이상. 2·4 이면 serial_bridge 가 자율주행 명령을 막음
+  - auto/enable 이 0.5초 끊기면 serial_bridge 가 자율주행을 끔 (core/safety.py)
   - 0.3초 동안 명령이 없으면 아두이노가 정지. 첫 명령 전에는 움직이지 않음
 - 빌드: `cd ~/SOAP && colcon build --symlink-install --packages-select cle53_driving && source install/setup.bash`
 - 펌웨어 컴파일 확인: `arduino-cli compile -b arduino:avr:mega arduino/cle53_drive` (업로드는 사람이 확인 후)

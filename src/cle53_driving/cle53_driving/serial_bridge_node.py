@@ -11,6 +11,8 @@
 
 안전: 고른 명령이 cmd_timeout_s 동안 안 오면 0(정지)을 보냅니다.
      이 노드가 죽으면 아두이노가 0.3초 뒤 스스로 멈춥니다.
+     auto/enable 이 auto_timeout_s 동안 끊기면(키보드 터미널이 닫힘 등) 자율주행을 끕니다.
+     조향이 안 되는 상태(보정 안 됨, 센서 이상)이면 자율주행 명령 대신 0을 보냅니다.
 """
 import threading
 import time
@@ -20,13 +22,14 @@ from std_msgs.msg import Int32MultiArray, Int32, Bool
 
 from .rosutil import CMD_QOS, declare_all
 from .core import protocol as P
+from .core.safety import AutoGate
 
 
 class SerialBridgeNode(Node):
     def __init__(self):
         super().__init__('serial_bridge_node')
         get = declare_all(self, {'port': '/dev/ttyACM0', 'baud': 115200, 'rate_hz': 30.0,
-                                 'cmd_timeout_s': 0.3, 'max_pwm': 200, 'invert_steer': False})
+                                 'cmd_timeout_s': 0.3, 'auto_timeout_s': 0.5, 'max_pwm': 200, 'invert_steer': False})
         self.port, self.baud = get('port'), int(get('baud'))
         self.timeout = float(get('cmd_timeout_s'))
         self.max_pwm = int(get('max_pwm'))
@@ -35,7 +38,8 @@ class SerialBridgeNode(Node):
         self.next_try = 0.0
         self.lock = threading.Lock()
         self.cmd = {'manual': ([0, 0, 0], 0.0), 'auto': ([0, 0, 0], 0.0)}
-        self.auto = False
+        self.gate = AutoGate(get('auto_timeout_s'))
+        self.steer_problem = '아두이노 상태를 아직 못 받음'   # 빈 문자열이면 정상
         self.create_subscription(Int32MultiArray, 'cmd/manual', lambda m: self.on_cmd('manual', m), CMD_QOS)
         self.create_subscription(Int32MultiArray, 'cmd/auto', lambda m: self.on_cmd('auto', m), CMD_QOS)
         self.create_subscription(Bool, 'auto/enable', self.on_enable, 10)
@@ -58,6 +62,7 @@ class SerialBridgeNode(Node):
             s.reset_input_buffer()
             with self.lock:
                 self.ser = s
+                self.steer_problem = '아두이노 상태를 아직 못 받음'
             self.get_logger().info(f'아두이노 연결: {self.port}')
         except Exception as e:
             self.get_logger().error(f'아두이노 연결 실패({self.port}): {e}')
@@ -81,16 +86,31 @@ class SerialBridgeNode(Node):
             self.cmd[which] = (d, time.monotonic())
 
     def on_enable(self, msg):
-        self.auto = bool(msg.data)
+        was_on = self.gate.on
+        self.gate.message(bool(msg.data), time.monotonic())
+        if was_on and msg.data and not self.gate.on:
+            self.warn_auto_lost()
+
+    def warn_auto_lost(self):
+        self.get_logger().error('키보드 노드 신호 끊김 → 자율주행 정지. 다시 켜려면 m 을 눌러 끈 뒤 한 번 더 누르세요')
 
     def tick(self):
+        if self.gate.check(time.monotonic()):
+            self.warn_auto_lost()
         if self.ser is None:
             if time.monotonic() >= self.next_try:
                 self.connect()
+                self.gate.touch(time.monotonic())   # 연결하느라 2초 멈춘 것은 키보드 끊김이 아님
             return
-        data, t = self.cmd['auto' if self.auto else 'manual']
+        data, t = self.cmd['auto' if self.gate.on else 'manual']
         if time.monotonic() - t > self.timeout:
             data = [0, 0, 0]
+        problem = self.steer_problem
+        if problem and any(data):
+            self.get_logger().warn(f'{problem}' + (' → 자율주행 출발 안 함' if self.gate.on else ' → 바퀴가 꺾이지 않으니 주의'),
+                                   throttle_duration_sec=2.0)
+            if self.gate.on:
+                data = [0, 0, 0]
         steer, left, right = data
         if self.invert_steer:
             steer = -steer
@@ -123,6 +143,7 @@ class SerialBridgeNode(Node):
                 st = P.decode_state(line.decode(errors='ignore'))
                 if st is None:
                     continue
+                self.steer_problem = st.steer_problem
                 self.pub_us.publish(Int32MultiArray(data=st.us_cm))
                 self.pub_pot.publish(Int32(data=st.pot))
                 self.pub_wd.publish(Bool(data=st.watchdog))
